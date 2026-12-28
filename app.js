@@ -10,12 +10,12 @@ let giftcardSeq = 1;
 // carro o agregar productos se "olvidaba" apenas se volvia a la lista.
 function guardarEstado() {
   try {
-    sessionStorage.setItem("mockCartStateRosen", JSON.stringify({ carros: DATA.carros, direcciones: DATA.direcciones, clientes: DATA.clientes }));
+    sessionStorage.setItem("mockCartStateRosen2", JSON.stringify({ carros: DATA.carros, direcciones: DATA.direcciones, clientes: DATA.clientes }));
   } catch (e) {}
 }
 function cargarEstado() {
   try {
-    const raw = sessionStorage.getItem("mockCartStateRosen");
+    const raw = sessionStorage.getItem("mockCartStateRosen2");
     if (!raw) return;
     const guardado = JSON.parse(raw);
     if (guardado.carros) DATA.carros = guardado.carros;
@@ -27,7 +27,7 @@ function cargarEstado() {
   } catch (e) {}
 }
 function reiniciarDemo() {
-  sessionStorage.removeItem("mockCartStateRosen");
+  sessionStorage.removeItem("mockCartStateRosen2");
   window.location.href = "index.html";
 }
 // Los carritos de demo no se "gastan" al cobrar — pedido explicito: poder
@@ -190,6 +190,7 @@ function qs(param) {
 }
 
 const ICONS = {
+  cotizacion: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>',
   menu: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>',
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
@@ -223,6 +224,7 @@ const ESTADO_COLOR = {
   ABIERTO: { fondo: "var(--verde-fondo)", texto: "var(--verde-texto)" },
   EN_COBRO: { fondo: "var(--naranja-fondo)", texto: "var(--naranja-texto)" },
   PAGADO: { fondo: "var(--azul-estado-fondo)", texto: "var(--azul-estado-texto)" },
+  COTIZACION: { fondo: "var(--azul-estado-fondo)", texto: "var(--azul-estado-texto)" },
   ANULADO: { fondo: "var(--gris-estado-fondo)", texto: "var(--gris-estado-texto)" },
 };
 
@@ -291,6 +293,104 @@ function calcularCarro(carro) {
   };
 }
 
+// ── Carros y cotizaciones ─────────────────────────────────────────────
+// Una cotizacion ES un carro en estado COTIZACION: mismos productos, cliente,
+// descuentos y pantallas. No hay un segundo modelo que mantener.
+function siguienteNumero(prefijo) {
+  const max = DATA.carros.reduce((m, c) => Math.max(m, parseInt(c.numero.replace(/\D/g, ""), 10) || 0), 0);
+  return `${prefijo}-${String(max + 1).padStart(5, "0")}`;
+}
+function crearCarro(datos = {}) {
+  const carro = {
+    id: `c-${Date.now()}`,
+    numero: siguienteNumero(datos.tipoDocumento === "Factura" ? "FA" : "BO"),
+    cliente: "Cliente genérico",
+    clienteRut: null,
+    tipoDocumento: "Boleta",
+    datosFactura: null,
+    promocionCarritoAplicadaId: null,
+    lineas: [],
+    ...datos,
+    estado: "ABIERTO",
+    estadoLabel: "Abierto",
+  };
+  DATA.carros.push(carro);
+  guardarEstado();
+  return carro;
+}
+function agregarLinea(carro, sku, color = null, cantidad = 1) {
+  const existente = carro.lineas.find((l) => l.sku === sku && (l.colorSeleccionado || null) === color);
+  if (existente) existente.cantidad += cantidad;
+  else carro.lineas.push({ sku, cantidad, esDespacho: false, colorSeleccionado: color });
+}
+const esCotizacion = (c) => c.estado === "COTIZACION";
+const fechaISO = (dias = 0) => new Date(Date.now() + dias * 864e5).toLocaleDateString("sv");
+function fechaCorta(iso) {
+  const [, m, d] = iso.split("-").map(Number);
+  return `${d} ${MESES_ANIO[m - 1]}`;
+}
+function cotizar(carro, dias) {
+  Object.assign(carro, { estado: "COTIZACION", estadoLabel: "Cotización", numero: siguienteNumero("CO"), venceEl: fechaISO(dias) });
+  guardarEstado();
+}
+// La venta ya creada desde esta cotizacion, si sigue viva.
+function ventaDeCotizacion(cot) {
+  return DATA.carros.find((c) => c.id === cot.ventaId && c.estado !== "ANULADO");
+}
+// La cotizacion queda guardada y la venta es un carro nuevo con lo mismo. Si ya
+// se llevo a venta, vuelve a ese carro en vez de crear otro.
+function llevarAVenta(cot) {
+  let venta = ventaDeCotizacion(cot);
+  if (!venta) {
+    const { cliente, clienteRut, tipoDocumento, datosFactura, promocionCarritoAplicadaId, lineas } = structuredClone(cot);
+    venta = crearCarro({ cliente, clienteRut, tipoDocumento, datosFactura, promocionCarritoAplicadaId, lineas, desdeCotizacion: cot.numero });
+    cot.ventaId = venta.id;
+    guardarEstado();
+  }
+  window.location.href = `carrito.html?id=${venta.id}`;
+}
+function estadoCotizacion(c) {
+  const venta = ventaDeCotizacion(c);
+  if (venta) return { texto: "En venta", color: ESTADO_COLOR.PAGADO };
+  return c.venceEl < fechaISO() ? { texto: "Vencida", color: ESTADO_COLOR.ANULADO } : { texto: "Vigente", color: ESTADO_COLOR.ABIERTO };
+}
+
+// Catalogo y ficha: a que carro va el producto. Sirve igual para vender o
+// cotizar, eso se decide despues en el carro.
+function elegirCarro(alElegir) {
+  let overlay = document.querySelector(".sheet-overlay");
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.className = "sheet-overlay";
+    overlay.innerHTML = `<div class="sheet"></div>`;
+    overlay.addEventListener("click", (e) => { if (e.target === overlay) overlay.classList.remove("abierto"); });
+    document.querySelector(".app-screen").appendChild(overlay);
+    overlay.offsetWidth; // fija el estado cerrado para que la entrada se anime
+  }
+  const abiertos = DATA.carros.filter((c) => c.estado === "ABIERTO" && c.id !== "nuevo").reverse();
+  const sheet = overlay.firstElementChild;
+  sheet.innerHTML = `
+    <div class="sheet__handle"></div>
+    <div class="sheet__header-row">
+      <div class="sheet__titulo">¿A qué carro lo agregas?</div>
+      <button class="icon-btn" data-cerrar aria-label="Cerrar">${ICONS.close}</button>
+    </div>
+    <div class="sheet__detalle">Después puedes cobrarlo o guardarlo como cotización.</div>
+    <button class="btn-cobrar elegir-carro__nuevo" data-id="">${ICONS.plus} Nuevo carro</button>
+    <div class="sheet__subtitulo">Carros abiertos</div>
+    <div class="sheet__lista">${abiertos.map((c) => `
+      <button class="elegir-carro" data-id="${c.id}">
+        <span><strong>${esc(c.cliente)}</strong>${c.numero}</span><span>${clp(calcularCarro(c).total)}</span>
+      </button>`).join("")}</div>`;
+  sheet.onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    overlay.classList.remove("abierto");
+    if ("id" in b.dataset) alElegir(DATA.carros.find((c) => c.id === b.dataset.id) || crearCarro());
+  };
+  overlay.classList.add("abierto");
+}
+
 // ── Pantalla: lista de carros ─────────────────────────────────────────
 function initListaCarros() {
   const cont = document.getElementById("lista-carros");
@@ -299,18 +399,29 @@ function initListaCarros() {
   document.getElementById("titulo-tienda").textContent = `${DATA.tienda.nombre} · ${DATA.tienda.vendedor}`;
 
   const input = document.getElementById("buscar-carro");
+  const verCotizaciones = qs("ver") === "cotizaciones";
+  const deEstaVista = () => DATA.carros.filter((c) => c.id !== "nuevo" && esCotizacion(c) === verCotizaciones);
+  if (verCotizaciones) {
+    document.querySelector(".topbar__titulo").textContent = "Cotizaciones";
+    input.placeholder = "Buscar por cliente, RUT, número o producto";
+    document.getElementById("fab-nuevo-carro").hidden = true; // tapaba "Llevar a venta"
+  }
+  document.getElementById("pestanas").innerHTML = [["index.html", "Carros", false], ["index.html?ver=cotizaciones", "Cotizaciones", true]]
+    .map(([href, texto, cot]) => `<a href="${href}" ${cot === verCotizaciones ? 'aria-current="page"' : ""}>${texto} <span>${DATA.carros.filter((c) => c.id !== "nuevo" && esCotizacion(c) === cot).length}</span></a>`).join("");
   const pintar = () => {
-    const query = (input.value || "").trim().toLowerCase();
-    const carros = DATA.carros
-      .filter((c) => c.id !== "nuevo")
-      .filter((c) => !query || c.cliente.toLowerCase().includes(query) || c.numero.toLowerCase().includes(query));
+    const query = input.value.trim();
+    const carros = deEstaVista().filter((c) => {
+      const donde = normalizar([c.cliente, c.clienteRut, c.numero, ...c.lineas.map((l) => catalogoPorSku(l.sku).nombre)].join(" "));
+      return normalizar(query).split(/\s+/).every((p) => donde.includes(p));
+    });
+    if (verCotizaciones) carros.reverse(); // la mas reciente primero
 
     if (carros.length === 0) {
       cont.innerHTML = `
         <div class="estado-vacio">
           <div class="estado-vacio__icono">${ICONS.search}</div>
-          <div class="estado-vacio__titulo">Sin resultados</div>
-          <div class="estado-vacio__detalle">Ningún carro coincide con "${esc(query)}".</div>
+          <div class="estado-vacio__titulo">${query ? "Sin resultados" : verCotizaciones ? "Aún no hay cotizaciones" : "Aún no hay carros"}</div>
+          <div class="estado-vacio__detalle">${query ? `Nada coincide con "${esc(query)}".` : verCotizaciones ? "Abre un carro y toca Cotizar para guardar la primera." : "Toca Nuevo carro para empezar."}</div>
         </div>`;
       return;
     }
@@ -318,26 +429,34 @@ function initListaCarros() {
     cont.innerHTML = carros
       .map((c) => {
         const { total, items } = calcularCarro(c);
-        const color = ESTADO_COLOR[c.estado];
+        const estado = verCotizaciones ? estadoCotizacion(c) : { texto: c.estadoLabel, color: ESTADO_COLOR[c.estado] };
+        const { color } = estado;
         return `
-        <a class="tarjeta-carro" href="carrito.html?id=${c.id}" data-k="${c.id}">
+        <div class="fila-carro${verCotizaciones ? " fila-carro--cotizacion" : ""}" data-k="${c.id}">
+        <a class="tarjeta-carro" href="carrito.html?id=${c.id}">
           <div class="tarjeta-carro__fila-top">
             <span class="tarjeta-carro__numero">${c.numero}</span>
-            <span class="chip-estado" style="background:${color.fondo};color:${color.texto}">${c.estadoLabel}</span>
+            <span class="chip-estado" style="background:${color.fondo};color:${color.texto}">${estado.texto}</span>
           </div>
           <div class="tarjeta-carro__cliente">${esc(c.cliente)}</div>
           <div class="tarjeta-carro__fotos">${c.lineas.slice(0, 4).map((l) => fotoHtml(catalogoPorSku(l.sku), l.colorSeleccionado)).join("")}${c.lineas.length > 4 ? `<span>+${c.lineas.length - 4}</span>` : ""}</div>
           <div class="tarjeta-carro__fila-bottom">
-            <span class="tarjeta-carro__items">${items} ${items === 1 ? "producto" : "productos"}</span>
+            <span class="tarjeta-carro__items">${items} ${items === 1 ? "producto" : "productos"}${verCotizaciones ? ` · ${c.venceEl < fechaISO() ? "venció" : "vence"} ${fechaCorta(c.venceEl)}` : ""}</span>
             <span class="tarjeta-carro__total">${clp(total)}</span>
           </div>
-        </a>`;
+        </a>
+        ${verCotizaciones ? `<button class="btn-outline" data-llevar="${c.id}">${ventaDeCotizacion(c) ? "Ir a la venta" : "Llevar a venta"}</button>` : ""}
+        </div>`;
       })
       .join("");
 
   };
 
   const render = () => animarCambio(cont, pintar);
+  cont.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-llevar]");
+    if (b) llevarAVenta(DATA.carros.find((c) => c.id === b.dataset.llevar));
+  });
 
   // ── Sheet generico de esta pantalla (nuevo carro / ficha cliente) ──────
   const sheetOverlay = document.getElementById("sheet-overlay");
@@ -354,32 +473,8 @@ function initListaCarros() {
   }
   sheetOverlay.addEventListener("click", (e) => { if (e.target === sheetOverlay) cerrarSheet(); });
 
-  function siguienteNumeroCarro() {
-    const max = DATA.carros.reduce((m, c) => {
-      const n = parseInt((c.numero || "").replace(/\D/g, ""), 10);
-      return isNaN(n) ? m : Math.max(m, n);
-    }, 0);
-    return `BO-${String(max + 1).padStart(5, "0")}`;
-  }
-
-  // Crea un carro nuevo de verdad (id propio) en vez de reusar siempre el
-  // mismo carro "nuevo" — asi cada uno queda en la lista con su numero.
   function crearCarroNuevo(cliente) {
-    const nuevo = {
-      id: `c-${Date.now()}`,
-      numero: siguienteNumeroCarro(),
-      cliente: cliente ? cliente.nombre : "Cliente genérico",
-      clienteRut: cliente ? cliente.rut : null,
-      estado: "ABIERTO",
-      estadoLabel: "Abierto",
-      tipoDocumento: "Boleta",
-      datosFactura: null,
-      promocionCarritoAplicadaId: null,
-      lineas: [],
-    };
-    DATA.carros.push(nuevo);
-    guardarEstado();
-    window.location.href = `carrito.html?id=${nuevo.id}`;
+    window.location.href = `carrito.html?id=${crearCarro(cliente ? { cliente: cliente.nombre, clienteRut: cliente.rut } : {}).id}`;
   }
 
   // ── Sheet: elegir cliente para el carro nuevo ──────────────────────────
@@ -571,12 +666,20 @@ function initCarritoDetalle() {
   }
   dialogOverlay.addEventListener("click", (e) => { if (e.target === dialogOverlay) cerrarDialogo(); });
 
+  function textoCotizacion() {
+    const venta = ventaDeCotizacion(carro);
+    if (venta) return `Ya está en venta en el carro ${venta.numero}.`;
+    return carro.venceEl < fechaISO()
+      ? `Venció el ${fechaCorta(carro.venceEl)}. Al llevarla a venta se usan los precios de hoy.`
+      : `Válida hasta el ${fechaCorta(carro.venceEl)}. Para cambiar productos, llévala a venta.`;
+  }
+
   // ── Encabezado ─────────────────────────────────────────────────────
   function renderEncabezado() {
     guardarEstado();
     document.getElementById("titulo-carro").textContent = carro.numero;
-    document.getElementById("subtitulo-carro").textContent = carro.cliente;
-    document.getElementById("tipo-documento").textContent = " · " + carro.tipoDocumento;
+    document.getElementById("subtitulo-carro").textContent = carro.cliente + (carro.desdeCotizacion ? ` · desde ${carro.desdeCotizacion}` : "");
+    document.getElementById("tipo-documento").textContent = " · " + (esCotizacion(carro) ? "Cotización" : carro.tipoDocumento);
 
     const banner = document.getElementById("banner-solo-lectura");
     if (!editable) {
@@ -584,12 +687,14 @@ function initCarritoDetalle() {
         EN_COBRO: "Este carro está en proceso de cobro — solo lectura.",
         PAGADO: "Este carro ya fue pagado — solo lectura.",
         ANULADO: "Este carro fue anulado.",
-      }[carro.estado] || "Solo lectura.";
+      }[carro.estado] || textoCotizacion();
       banner.textContent = msg;
       banner.style.display = "block";
       document.getElementById("btn-menu").parentElement.style.display = "none";
       document.getElementById("acciones-fila").style.display = "none";
-      document.getElementById("btn-cobrar").style.display = "none";
+      document.getElementById("btn-cotizar").style.display = "none";
+      if (esCotizacion(carro)) document.getElementById("btn-cobrar").textContent = ventaDeCotizacion(carro) ? "Ir a la venta" : "Llevar a venta";
+      else document.getElementById("btn-cobrar").style.display = "none";
     }
   }
 
@@ -865,7 +970,7 @@ function initCarritoDetalle() {
 
     document.getElementById("footer-items").textContent = items > 0 ? ` · ${items} ${items === 1 ? "producto" : "productos"}` : "";
     document.getElementById("footer-total-monto").textContent = clp(total);
-    if (editable) btnCobrar.disabled = carro.lineas.length === 0;
+    if (editable) btnCobrar.disabled = document.getElementById("btn-cotizar").disabled = carro.lineas.length === 0;
 
     if (editable && carro.lineas.length > 0 && DATA.promocionesCarrito.length > 0) {
       promoLink.style.display = "inline";
@@ -909,10 +1014,7 @@ function initCarritoDetalle() {
 
   // ── Agregar linea + venta cruzada ("lleva algo mas") ──────────────────
   function agregarLineaAlCarro(sku, opts = {}) {
-    const color = opts.colorSeleccionado || null;
-    const existente = carro.lineas.find((l) => l.sku === sku && (l.colorSeleccionado || null) === color);
-    if (existente) existente.cantidad += 1;
-    else carro.lineas.push({ sku, cantidad: 1, esDespacho: false, colorSeleccionado: color });
+    agregarLinea(carro, sku, opts.colorSeleccionado || null);
   }
 
   // Despues de agregar un producto: si tiene venta cruzada configurada
@@ -1694,15 +1796,50 @@ function initCarritoDetalle() {
     );
   }
 
+  function abrirDialogoCotizar() {
+    abrirDialogo(
+      `
+      <div class="dialog-box__titulo">Crear cotización</div>
+      <div class="dialog-box__texto">Este carro de ${clp(calcularCarro(carro).total)} pasa a Cotizaciones. Desde ahí lo llevas a venta cuando el cliente confirme.</div>
+      <label class="dialog-box__campo">Cliente
+        <select class="dialog-box__input" id="cot-cliente">
+          <option value="">Cliente genérico</option>
+          ${DATA.clientes.map((c) => `<option value="${esc(c.rut)}" ${c.rut === carro.clienteRut ? "selected" : ""}>${esc(c.nombre)} (${esc(c.rut)})</option>`).join("")}
+        </select>
+      </label>
+      <label class="dialog-box__campo">Válida por
+        <select class="dialog-box__input" id="cot-dias">
+          ${[7, 15, 30].map((d) => `<option value="${d}" ${d === 15 ? "selected" : ""}>${d} días, hasta el ${fechaCorta(fechaISO(d))}</option>`).join("")}
+        </select>
+      </label>
+      <div class="dialog-box__acciones">
+        <button class="btn-outline" id="cot-cancelar">Cancelar</button>
+        <button class="btn-cobrar" id="cot-confirmar" style="width:auto;flex:1.4">Crear cotización</button>
+      </div>`,
+      (root) => {
+        root.querySelector("#cot-cancelar").addEventListener("click", cerrarDialogo);
+        root.querySelector("#cot-confirmar").addEventListener("click", () => {
+          const cliente = DATA.clientes.find((c) => c.rut === root.querySelector("#cot-cliente").value);
+          carro.cliente = cliente ? cliente.nombre : "Cliente genérico";
+          carro.clienteRut = cliente ? cliente.rut : null;
+          cotizar(carro, Number(root.querySelector("#cot-dias").value));
+          window.location.reload();
+        });
+      },
+    );
+  }
+
   // ── Wire general ─────────────────────────────────────────────────────
   renderEncabezado();
   renderLineas();
   renderFooter();
 
-  document.getElementById("btn-volver").addEventListener("click", () => (window.location.href = "index.html"));
+  document.getElementById("btn-volver").addEventListener("click", () => (window.location.href = esCotizacion(carro) ? "index.html?ver=cotizaciones" : "index.html"));
   document.getElementById("btn-catalogo").addEventListener("click", () => (window.location.href = `catalogo.html?carro=${carro.id}`));
 
+  document.getElementById("btn-cotizar").addEventListener("click", abrirDialogoCotizar);
   document.getElementById("btn-cobrar").addEventListener("click", () => {
+    if (esCotizacion(carro)) return llevarAVenta(carro);
     window.location.href = `cobro.html?id=${carro.id}`;
   });
 
@@ -1719,6 +1856,14 @@ function initCarritoDetalle() {
   initPanelVenta();
   document.getElementById("btn-buscar").addEventListener("click", mostrarListaAgregarProducto);
   document.getElementById("btn-escanear").addEventListener("click", mostrarListaAgregarProducto);
+
+  // Viene del catalogo con un producto sin stock local: sigue el mismo flujo
+  // de "pedir a otra tienda" del carro.
+  const agregar = qs("agregar");
+  if (agregar && editable && catalogoPorSku(agregar)) {
+    history.replaceState(null, "", `?id=${carro.id}`);
+    agregarDesdePanel(agregar);
+  }
 }
 
 // ── Pantalla: cobro (medios de pago) ────────────────────────────────────
@@ -2203,10 +2348,10 @@ function initDocumento() {
 function initCatalogo() {
   const grid = document.getElementById("catalogo-grid");
   if (!grid) return;
-  const carroId = qs("carro");
+  let carro = DATA.carros.find((c) => c.id === qs("carro") && c.estado === "ABIERTO");
   document.getElementById("subtitulo-catalogo").textContent = DATA.tienda.nombre;
   document.getElementById("btn-volver").addEventListener("click", () => {
-    window.location.href = carroId ? `carrito.html?id=${carroId}` : "index.html";
+    window.location.href = carro ? `carrito.html?id=${carro.id}` : "index.html";
   });
 
   const input = document.getElementById("buscar-catalogo");
@@ -2221,6 +2366,41 @@ function initCatalogo() {
   ].map(([valor, nombre, foto]) => `
     <button class="categoria" data-categoria="${valor}"><img src="img/${foto}.webp" alt="" /><span>${nombre}</span></button>`).join("");
 
+  const hrefFicha = (sku) => `producto.html?sku=${sku}${carro ? `&carro=${carro.id}` : ""}`;
+  // Barra del carro elegido: a donde va lo que se agrega, y el paso siguiente.
+  const barra = document.getElementById("barra-carro");
+  const pintarBarra = () => {
+    barra.hidden = !carro;
+    if (!carro) return;
+    const { total, items } = calcularCarro(carro);
+    barra.innerHTML = `
+      <div><strong>${esc(carro.cliente)}</strong><span>${carro.numero} · ${items} ${items === 1 ? "producto" : "productos"} · ${clp(total)}</span></div>
+      <button class="link-promo" id="barra-cambiar">Cambiar</button>
+      <a class="btn-cobrar" href="carrito.html?id=${carro.id}">Ver carro</a>`;
+    barra.querySelector("#barra-cambiar").addEventListener("click", () => elegirCarro(usarCarro));
+  };
+  function usarCarro(elegido) {
+    carro = elegido;
+    history.replaceState(null, "", `?carro=${carro.id}`);
+    pintarBarra();
+    pintar(); // los enlaces a la ficha llevan el carro
+  }
+  function agregarDesdeCatalogo(sku) {
+    if (!carro) return elegirCarro((elegido) => { usarCarro(elegido); agregarDesdeCatalogo(sku); });
+    const art = catalogoPorSku(sku);
+    if (art.variantes) { window.location.href = hrefFicha(sku); return; } // el color se elige en la ficha
+    const enCarro = carro.lineas.filter((l) => l.sku === sku).reduce((n, l) => n + l.cantidad, 0);
+    if (art.stock <= enCarro) { window.location.href = `carrito.html?id=${carro.id}&agregar=${sku}`; return; }
+    agregarLinea(carro, sku);
+    guardarEstado();
+    pintarBarra();
+    mostrarToast(`${art.nombre} agregado a ${carro.numero}`);
+  }
+  grid.addEventListener("click", (e) => {
+    const b = e.target.closest(".producto-venta__mas");
+    if (b) agregarDesdeCatalogo(b.dataset.sku);
+  });
+
   const pintar = () => {
     categorias.querySelectorAll(".categoria").forEach((b) => b.setAttribute("aria-pressed", b.dataset.categoria === categoria));
     const q = input.value.trim().toLowerCase();
@@ -2230,13 +2410,16 @@ function initCatalogo() {
       ? items.map((a) => {
           const dcto = a.precioOferta != null ? Math.round((1 - a.precioOferta / a.precio) * 100) : 0;
           return `
-          <a class="catalogo-card" data-k="${a.sku}" href="producto.html?sku=${a.sku}${carroId ? `&carro=${carroId}` : ""}">
+          <div class="catalogo-item" data-k="${a.sku}">
+          <a class="catalogo-card" href="${hrefFicha(a.sku)}">
             <div class="catalogo-card__img">${fotoHtml(a)}${dcto ? `<span class="chip-oferta catalogo-card__dcto">-${dcto}%</span>` : ""}</div>
             <div class="catalogo-card__nombre">${esc(a.nombre)}</div>
             <div class="catalogo-card__variante">${esc(a.variante || "")}</div>
             <div class="catalogo-card__precio">${clp(a.precioOferta ?? a.precio)}${a.precioOferta != null ? ` <s>${clp(a.precio)}</s>` : ""}</div>
             ${a.variantes ? `<div class="catalogo-card__colores">${a.variantes.map((v) => `<span class="swatch swatch--sm" style="background:${colorHex(v.color)}"></span>`).join("")}</div>` : ""}
-          </a>`;
+          </a>
+          <div class="catalogo-item__accion"><button class="producto-venta__mas" data-sku="${a.sku}" aria-label="Agregar ${esc(a.nombre)}">${ICONS.plus}</button></div>
+          </div>`;
         }).join("")
       : `<div class="catalogo-vacio">Ningún producto coincide con "${esc(input.value.trim())}"${categoria ? ` en ${esc(categoria)}` : ""}.</div>`;
   };
@@ -2249,6 +2432,7 @@ function initCatalogo() {
   });
   input.addEventListener("input", render);
   render();
+  pintarBarra();
 }
 
 // ── Promesa de entrega (ficha de producto) ────────────────────────────
@@ -2306,7 +2490,7 @@ function initProducto() {
   if (!cont) return;
   const art = catalogoPorSku(qs("sku")) || DATA.catalogo[0];
   const carro = DATA.carros.find((c) => c.id === qs("carro"));
-  const puedeAgregar = carro && carro.estado === "ABIERTO" && art.tipo !== "giftcard";
+  const puedeAgregar = (!carro || carro.estado === "ABIERTO") && art.tipo !== "giftcard";
   let colorSel = art.variantes ? (art.variantes.find((v) => v.stock > 0) || art.variantes[0]).color : null;
   let cantidad = 1;
 
@@ -2464,16 +2648,19 @@ function initProducto() {
           <span>${cantidad}</span>
           <button class="icon-btn" id="ficha-mas" ${cantidad >= disp ? "disabled" : ""} aria-label="Más">${ICONS.plus}</button>
         </div>
-        <button class="btn-cobrar" id="ficha-agregar" ${disp <= 0 ? "disabled" : ""}>Agregar · ${clp((art.precioOferta ?? art.precio) * cantidad)}</button>
+        <button class="btn-cobrar" id="ficha-agregar" ${disp <= 0 && art.variantes ? "disabled" : ""}>${disp <= 0 ? "Pedir a otra tienda" : `Agregar · ${clp((art.precioOferta ?? art.precio) * cantidad)}`}</button>
       </div>`;
     footer.querySelector("#ficha-menos").addEventListener("click", () => { cantidad--; render(); });
     footer.querySelector("#ficha-mas").addEventListener("click", () => { cantidad++; render(); });
     footer.querySelector("#ficha-agregar").addEventListener("click", () => {
-      const existente = carro.lineas.find((l) => l.sku === art.sku && (l.colorSeleccionado || null) === colorSel);
-      if (existente) existente.cantidad += cantidad;
-      else carro.lineas.push({ sku: art.sku, cantidad, esDespacho: false, colorSeleccionado: colorSel });
-      guardarEstado();
-      window.location.href = `carrito.html?id=${carro.id}`;
+      const agregar = (destino) => {
+        if (disp <= 0) { window.location.href = `carrito.html?id=${destino.id}&agregar=${art.sku}`; return; }
+        agregarLinea(destino, art.sku, colorSel, cantidad);
+        guardarEstado();
+        window.location.href = `carrito.html?id=${destino.id}`;
+      };
+      if (carro) agregar(carro);
+      else elegirCarro(agregar);
     });
   }
   render();
@@ -2482,11 +2669,14 @@ function initProducto() {
 // ── Navegacion lateral (solo se ve en escritorio, ver style.css) ───────
 function initLateral() {
   const enCatalogo = /catalogo|producto/.test(location.pathname);
+  const abierto = /carrito/.test(location.pathname) && DATA.carros.find((c) => c.id === qs("id"));
+  const enCotizaciones = qs("ver") === "cotizaciones" || (abierto && esCotizacion(abierto));
   const link = (href, icono, texto, activo) => `<a class="lateral__link" href="${href}" ${activo ? 'aria-current="page"' : ""}>${icono}<span>${texto}</span></a>`;
   document.querySelector(".app").insertAdjacentHTML("afterbegin", `
     <nav class="lateral" aria-label="Principal">
       <img class="lateral__logo" src="img/logo-rosen.webp" alt="Rosen" />
-      ${link("index.html", ICONS.cart, "Carros activos", !enCatalogo)}
+      ${link("index.html", ICONS.cart, "Carros activos", !enCatalogo && !enCotizaciones)}
+      ${link("index.html?ver=cotizaciones", ICONS.cotizacion, "Cotizaciones", enCotizaciones)}
       ${link("catalogo.html", ICONS.store, "Catálogo", enCatalogo)}
       <div class="lateral__pie"><strong>${esc(DATA.tienda.vendedor)}</strong>${esc(DATA.tienda.nombre)}<br />Mobile One POS</div>
     </nav>`);

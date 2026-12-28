@@ -1,6 +1,8 @@
 // Mismo contenido que data.json, expuesto como variable global — así el mockup
 // abre directo con doble clic (file://) sin bloquearse por CORS al hacer fetch().
 const fotos = (nombre, n) => Array.from({ length: n }, (_, i) => `img/${nombre}-${i + 1}.webp`);
+// Vencimientos de cotizaciones de ejemplo, relativos a hoy.
+const enDias = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("sv");
 
 window.MOCK_DATA = {
   tienda: { nombre: "Rosen Providencia", vendedor: "Vendedor Demo" },
@@ -240,6 +242,34 @@ window.MOCK_DATA = {
       lineas: [
         { sku: "13024172", cantidad: 1, esDespacho: false },
         { sku: "KIT-2201", cantidad: 1, esDespacho: false },
+      ],
+    },
+
+    // ── Cotizaciones de ejemplo (un carro en estado COTIZACION) ──────────
+    {
+      id: "c-236", numero: "CO-00236", cliente: "Pedro Soto", clienteRut: "33.333.333-3",
+      estado: "COTIZACION", estadoLabel: "Cotización", venceEl: enDias(-3), tipoDocumento: "Boleta", datosFactura: null,
+      promocionCarritoAplicadaId: null,
+      lineas: [{ sku: "13014961", cantidad: 1, esDespacho: false }],
+    },
+    {
+      id: "c-238", numero: "CO-00238", cliente: "Javiera Muñoz", clienteRut: "44.444.444-4",
+      estado: "COTIZACION", estadoLabel: "Cotización", venceEl: enDias(6), tipoDocumento: "Boleta", datosFactura: null,
+      promocionCarritoAplicadaId: "pc1",
+      lineas: [
+        { sku: "16022415", cantidad: 1, esDespacho: false },
+        { sku: "13024172", cantidad: 2, esDespacho: false },
+        { sku: "13025056", cantidad: 1, esDespacho: false },
+      ],
+    },
+    {
+      id: "c-239", numero: "CO-00239", cliente: "Comercial Ríos SpA", clienteRut: "22.222.222-2",
+      estado: "COTIZACION", estadoLabel: "Cotización", venceEl: enDias(12), tipoDocumento: "Factura",
+      datosFactura: { rut: "22.222.222-2", razonSocial: "Comercial Ríos SpA", giro: "Venta al por menor", correo: "contacto@rios.cl", direccion: "Av. Apoquindo 3200, of. 12" },
+      promocionCarritoAplicadaId: null,
+      lineas: [
+        { sku: "13021334", cantidad: 2, esDespacho: false, colorSeleccionado: "Grafito" },
+        { sku: "13019507", cantidad: 1, esDespacho: false },
       ],
     },
   ],

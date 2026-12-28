@@ -1036,6 +1036,45 @@ a.dropdown-menu__item { display: block; text-decoration: none; color: inherit; }
 .ficha__entrega-titulo { font-size: 14px; font-weight: 600; }
 .ficha__entrega-detalle { font-size: 12px; color: var(--texto-secundario); margin-top: 2px; }
 
+/* ── Cotizaciones y carro elegido en el catalogo ───────────────────────── */
+.fab[hidden] { display: none; }
+.pestanas { display: flex; gap: 4px; margin: 0 var(--espacio-m) var(--espacio-s); padding: 4px; border-radius: 10px; background: var(--superficie-campo); }
+.pestanas a { flex: 1; padding: 10px; border-radius: 8px; text-align: center; text-decoration: none; font-size: 14px; font-weight: 600; color: var(--texto-secundario); }
+.pestanas a[aria-current] { background: var(--superficie-tarjeta); color: var(--texto-principal); }
+.pestanas span { font-weight: 400; }
+.fila-carro { flex: 0 0 auto; }
+.fila-carro--cotizacion { background: var(--superficie-tarjeta); border-radius: var(--radio-card); box-shadow: 0 1px 2px rgba(22, 22, 29, 0.06); }
+.fila-carro--cotizacion .tarjeta-carro { box-shadow: none; padding-bottom: 12px; }
+.fila-carro--cotizacion .btn-outline { width: calc(100% - 32px); height: 44px; margin: 0 16px 16px; }
+#lista-carros { padding-bottom: 96px; } /* el boton Nuevo carro no tapa la ultima fila */
+.vista-carrito .footer-total__resumen { flex-wrap: wrap; gap: 10px; }
+.vista-carrito .footer-total__resumen > div { flex: 1 0 100%; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.vista-carrito .footer-total__resumen .btn-outline { height: var(--altura-boton); font-size: 15px; }
+.vista-carrito .footer-total__resumen .btn-cobrar { flex: 1.6; width: auto; }
+.btn-outline:disabled { color: var(--texto-deshabilitado); border-color: var(--superficie-campo); cursor: not-allowed; }
+.dialog-box__acciones .btn-outline { height: var(--altura-boton); }
+.dialog-box__campo { display: block; margin-top: 14px; font-size: 13px; font-weight: 600; }
+.dialog-box__campo .dialog-box__input { margin-top: 6px; min-height: 44px; color: inherit; }
+.producto-venta__mas { flex: 0 0 auto; width: 44px; height: 44px; border: none; border-radius: 10px; background: var(--azul-primario); color: #fff; cursor: pointer; display: grid; place-items: center; transition: transform 0.12s ease; }
+.producto-venta__mas:active { transform: scale(0.92); }
+.producto-venta__mas svg { width: 20px; height: 20px; }
+.catalogo-item { position: relative; display: grid; min-width: 0; }
+.catalogo-item__accion { position: absolute; inset: 0 0 auto; aspect-ratio: 1; display: flex; align-items: flex-end; justify-content: flex-end; padding: 10px; pointer-events: none; }
+.catalogo-item__accion button { pointer-events: auto; }
+.barra-carro { flex: 0 0 auto; display: flex; align-items: center; gap: 16px; padding: 10px var(--margen, 16px); background: var(--superficie-tarjeta); border-top: 1px solid #ECECF2; animation: subir 0.22s ease; }
+.barra-carro[hidden] { display: none; }
+.barra-carro > div { flex: 1; min-width: 0; font-size: 12px; color: var(--texto-secundario); }
+.barra-carro strong { display: block; font-size: 14px; color: var(--texto-principal); }
+.barra-carro .btn-cobrar { width: auto; padding: 0 20px; height: 48px; text-decoration: none; }
+.barra-carro .link-promo { min-height: 44px; font-size: 14px; }
+.vista-catalogo .toast { bottom: 88px; }
+@keyframes subir { from { transform: translateY(100%); } }
+.elegir-carro__nuevo { width: 100%; }
+.elegir-carro__nuevo svg { width: 18px; height: 18px; }
+.elegir-carro { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 60px; padding: 8px 0; border: none; border-bottom: 1px solid #ECECF2; background: none; text-align: left; font-size: 14px; color: var(--texto-principal); cursor: pointer; flex: 0 0 auto; }
+.elegir-carro span:first-child { font-size: 12px; color: var(--texto-secundario); }
+.elegir-carro strong { display: block; font-size: 15px; color: var(--texto-principal); }
+
 /* ── Tablet: misma app, mas aire y mas columnas ───────────────────────── */
 @media (min-width: 600px) {
   .catalogo-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--espacio-m); }
@@ -1082,6 +1121,11 @@ a.dropdown-menu__item { display: block; text-decoration: none; color: inherit; }
     border-radius: 0; box-shadow: none; border-bottom: 1px solid #ECECF2; flex: 0 0 auto;
   }
   .tarjeta-carro:hover { background: var(--fondo-app); }
+  .pestanas { display: none; }
+  .fila-carro--cotizacion { display: grid; grid-template-columns: minmax(0, 1fr) 150px; align-items: center; gap: 20px; border-radius: 0; box-shadow: none; border-bottom: 1px solid #ECECF2; }
+  .fila-carro--cotizacion .tarjeta-carro { border: none; padding: 14px 12px; grid-template-columns: minmax(150px, 1.2fr) minmax(140px, 1fr) 90px 170px; }
+  .fila-carro--cotizacion .btn-outline { width: 100%; margin: 0; }
+  .fila-carro--cotizacion .tarjeta-carro__fotos img { width: 44px; height: 44px; }
   .tarjeta-carro__fila-top, .tarjeta-carro__fila-bottom { display: contents; }
   .tarjeta-carro__cliente { grid-area: 1 / 1; font-size: 16px; font-weight: 600; color: var(--texto-principal); align-self: end; }
   .tarjeta-carro__numero { grid-area: 2 / 1; font-size: 13px; font-weight: 400; color: var(--texto-secundario); align-self: start; }
@@ -1170,6 +1214,7 @@ a.dropdown-menu__item { display: block; text-decoration: none; color: inherit; }
   .vista-carrito .banner-solo-lectura { grid-area: 2 / 2; margin: 16px 16px 0; }
   .vista-carrito .btn-cobrar { border-radius: 10px; font-size: 17px; }
   .vista-carrito .footer-total__monto { font-size: 26px; color: inherit; }
+  .vista-carrito.sin-panel .footer-total { border-radius: 16px 16px 0 0; }
   .vista-carrito .stepper button { width: 40px; height: 40px; }
   .vista-carrito .btn-eliminar { padding: 12px; margin: -6px; }
   .vista-carrito .chip-toggle { padding: 9px 12px; }
@@ -1188,9 +1233,6 @@ a.dropdown-menu__item { display: block; text-decoration: none; color: inherit; }
   .producto-venta .catalogo-card__img { aspect-ratio: 5 / 4; margin-bottom: 6px; }
   .producto-venta .catalogo-card__nombre { font-size: 14px; font-weight: 500; }
   .producto-venta__pie { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; padding-top: 4px; }
-  .producto-venta__mas { flex: 0 0 auto; width: 44px; height: 44px; border: none; border-radius: 10px; background: var(--azul-primario); color: #fff; cursor: pointer; display: grid; place-items: center; transition: transform 0.12s ease; }
-  .producto-venta__mas:active { transform: scale(0.92); }
-  .producto-venta__mas svg { width: 20px; height: 20px; }
 }
 
 /* Tablet horizontal: la navegacion se reduce a iconos con nombre corto */

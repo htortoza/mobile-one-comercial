@@ -95,6 +95,20 @@ Pantalla documento (`documento.html`), calca `DocumentoScreen.kt`:
 - Imprimir (→ "Reimprimir"), Enviar por correo (diálogo con input), Nueva
   venta
 
+## Cotizaciones y catálogo: un solo flujo
+
+- **Una cotización es un carro en estado `COTIZACION`** (número `CO-`, fecha
+  `venceEl`). Usa las mismas líneas, cliente, descuentos y pantallas; no hay
+  un segundo modelo.
+- **Crear**: carro → "Cotizar" → cliente y vigencia (7, 15 o 30 días).
+- **Buscar**: `index.html?ver=cotizaciones`, por cliente, RUT, número o producto.
+- **Llevar a venta**: crea un carro abierto con lo mismo. La cotización queda
+  guardada como "En venta"; repetir la acción vuelve a ese carro, no lo duplica.
+- **Catálogo y ficha**: "+" agrega al carro elegido (o pregunta cuál). Vender o
+  cotizar se decide después, en el carro.
+- Simplificación: los precios salen siempre del catálogo, la cotización no
+  guarda una copia. Si los precios de la demo cambian, hay que guardarla.
+
 ## Reglas de diseño (para no romper esto al seguir iterando)
 
 1. **Drawer (sheet que sube desde abajo) SOLO para**: elegir color/variante
