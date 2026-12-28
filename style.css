@@ -25,6 +25,8 @@
   --rojo-error: #D32F2F;
   --rojo-error-fondo: #FDEAEA;
 
+  --fondo-foto: #F2F2F2; /* mismo gris de las fotos de producto */
+
   --radio-card: 16px;
   --radio-chip: 8px;
 
@@ -42,79 +44,26 @@ body {
   margin: 0;
   font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   color: var(--texto-principal);
-  /* Fondo oscuro del ESCRITORIO — el contenido del telefono adentro mantiene el tema
-     claro real de la app, esto solo enmarca la demo para el vendedor. */
-  background: radial-gradient(circle at 50% 0%, #1b1b2e 0%, #0a0a12 60%);
-  /* 100vh incluye el area tapada por la barra del navegador movil cuando esta
-     desplegada — no coincide con el 100dvh de .phone-frame de abajo, y ese
-     desfase generaba un espacio vacio grande arriba (body mas alto que el
-     frame, centrado con flex). 100dvh como fallback-mejorado: navegadores
-     viejos sin soporte se quedan con el 100vh de arriba. */
-  min-height: 100vh;
-  min-height: 100dvh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 40px 16px;
+  background: var(--fondo-app);
 }
+button, input { font-family: inherit; }
+:focus-visible { outline: 2px solid var(--azul-primario); outline-offset: 2px; }
 
-/* ── Marco de telefono (solo escritorio) ─────────────────────────────── */
-.phone-frame {
-  position: relative;
-  width: 390px;
-  height: 844px;
-  background: #000;
-  border-radius: 44px;
-  padding: 14px;
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.04);
-}
-
-.phone-frame::before {
-  content: "";
-  position: absolute;
-  top: 14px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 120px;
-  height: 26px;
-  background: #000;
-  border-radius: 0 0 16px 16px;
-  z-index: 5;
-}
-
+/* ── Estructura: movil a pantalla completa; el escritorio esta al final ── */
+.app { height: 100vh; height: 100dvh; }
+.lateral { display: none; }
 .app-screen {
   position: relative;
-  width: 100%;
   height: 100%;
+  min-width: 0;
   background: var(--fondo-app);
-  border-radius: 32px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  /* Deja libre el notch decorativo del marco (ver .phone-frame::before) — en mobile
-     real no hay notch dibujado, se resetea a 0 en el media query de abajo. */
-  padding-top: 28px;
-}
-
-/* En mobile real: pantalla completa, sin marco, tal como la app instalada */
-@media (max-width: 480px), (max-height: 700px) {
-  body { padding: 0; background: var(--fondo-app); }
-  .phone-frame {
-    width: 100vw;
-    height: 100dvh;
-    border-radius: 0;
-    padding: 0;
-    box-shadow: none;
-  }
-  .phone-frame::before { display: none; }
-  /* padding-bottom reserva el area del home indicator (iOS) / barra de
-     gestos (Android) — sin esto el footer con el boton Cobrar/Confirmar
-     quedaba tapado por esa franja en varios telefonos. */
-  .app-screen {
-    border-radius: 0;
-    padding-top: env(safe-area-inset-top, 0);
-    padding-bottom: env(safe-area-inset-bottom, 0);
-  }
+  /* Reserva el notch y el home indicator: sin esto el boton Cobrar quedaba
+     tapado por esa franja en varios telefonos. */
+  padding-top: env(safe-area-inset-top, 0);
+  padding-bottom: env(safe-area-inset-bottom, 0);
 }
 
 /* ── Top bar (AppScaffold) ────────────────────────────────────────────── */
@@ -187,6 +136,7 @@ body {
   border-radius: var(--radio-chip);
   padding: 12px var(--espacio-m);
 }
+.buscador:focus-within, .sheet__buscador:focus-within { outline: 2px solid var(--azul-primario); }
 .buscador svg { width: 18px; height: 18px; color: var(--texto-secundario); flex: 0 0 auto; }
 .buscador input {
   border: none;
@@ -224,11 +174,15 @@ body {
   border-radius: var(--radio-card);
   padding: var(--espacio-m);
   box-shadow: 0 1px 2px rgba(22, 22, 29, 0.06);
-  cursor: pointer;
+  color: inherit;
+  text-decoration: none;
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
+.tarjeta-carro__fotos { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--texto-secundario); }
+.tarjeta-carro__fotos:empty { display: none; }
+.tarjeta-carro__fotos img { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; background: var(--fondo-foto); }
 .tarjeta-carro:active { transform: scale(0.99); }
 
 .tarjeta-carro__fila-top {
@@ -366,16 +320,14 @@ body {
   gap: var(--espacio-s);
 }
 .tarjeta-linea__img {
-  width: 40px;
-  height: 40px;
-  border-radius: 6px;
-  background: var(--azul-suave);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 20px;
+  width: 52px;
+  height: 52px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--fondo-foto);
   flex: 0 0 auto;
 }
+.tarjeta-linea__img img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .tarjeta-linea__info { flex: 1; min-width: 0; }
 .tarjeta-linea__nombre {
   font-size: 14px;
@@ -521,10 +473,11 @@ body {
   align-items: flex-end;
   z-index: 20;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.2s ease;
+  transition: opacity 0.2s ease, visibility 0.2s;
 }
-.sheet-overlay.abierto { opacity: 1; pointer-events: auto; }
+.sheet-overlay.abierto { opacity: 1; visibility: visible; pointer-events: auto; }
 
 .sheet {
   width: 100%;
@@ -755,11 +708,12 @@ body {
   justify-content: center;
   z-index: 25;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.2s ease;
+  transition: opacity 0.2s ease, visibility 0.2s;
   padding: var(--espacio-l);
 }
-.dialog-overlay.abierto { opacity: 1; pointer-events: auto; }
+.dialog-overlay.abierto { opacity: 1; visibility: visible; pointer-events: auto; }
 .dialog-box {
   width: 100%;
   max-width: 320px;
@@ -941,7 +895,7 @@ body {
 }
 .linea-pago--compacta:last-child { border-bottom: none; }
 
-.mosaico-fila { display: flex; gap: var(--espacio-s); }
+.mosaico-fila { display: flex; flex-wrap: wrap; gap: var(--espacio-s); }
 .mosaico-medio {
   flex: 0 0 auto; width: 100px; aspect-ratio: 1;
   background: var(--superficie-tarjeta); border: 1px solid var(--azul-borde);
@@ -1002,23 +956,29 @@ a.dropdown-menu__item { display: block; text-decoration: none; color: inherit; }
   box-shadow: 0 1px 2px rgba(22, 22, 29, 0.06);
 }
 .catalogo-card__img {
-  position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden;
-  background: var(--azul-suave); display: flex; align-items: center; justify-content: center; font-size: 44px;
+  position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--fondo-foto);
 }
-.catalogo-card__img img { width: 100%; height: 100%; object-fit: cover; }
+.catalogo-card__img img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .catalogo-card__dcto { position: absolute; top: 6px; left: 6px; }
-.catalogo-card__nombre { font-size: 13px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.5em; }
-.catalogo-card__precio { font-size: 14px; font-weight: 700; color: var(--azul-primario); }
+.catalogo-card__nombre { font-size: 13px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.catalogo-card__variante { font-size: 12px; color: var(--texto-secundario); }
+.catalogo-card__precio { font-size: 14px; font-weight: 700; }
+.catalogo-vacio { grid-column: 1 / -1; padding: var(--espacio-xl) 0; text-align: center; color: var(--texto-secundario); font-size: 14px; }
+.categorias { display: flex; gap: var(--espacio-s); overflow-x: auto; flex: 0 0 auto; scrollbar-width: none; padding: 3px; margin: -3px; }
+.categoria { flex: 0 0 104px; padding: 0; border: none; background: none; cursor: pointer; text-align: left; color: var(--texto-secundario); font-size: 13px; font-weight: 600; border-radius: 12px; }
+.categoria img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; margin-bottom: 6px; transition: box-shadow 0.15s ease; }
+.categoria[aria-pressed="true"] { color: var(--texto-principal); }
+.categoria[aria-pressed="true"] img { box-shadow: 0 0 0 2px var(--fondo-app), 0 0 0 4px var(--azul-primario); }
 .catalogo-card__precio s, .ficha__precio s { font-size: 0.8em; font-weight: 400; color: var(--texto-secundario); }
 .catalogo-card__colores { display: flex; gap: 4px; }
 
 .ficha { gap: var(--espacio-m); }
-.carrusel { position: relative; border-radius: var(--radio-card); overflow: hidden; background: var(--azul-suave); flex: 0 0 auto; }
+.ficha__galeria, .ficha__info { display: flex; flex-direction: column; gap: var(--espacio-m); flex: 0 0 auto; min-width: 0; }
+.carrusel { position: relative; border-radius: var(--radio-card); overflow: hidden; background: var(--fondo-foto); flex: 0 0 auto; }
 .carrusel__pista { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .carrusel__pista::-webkit-scrollbar { display: none; }
 .carrusel__slide {
   flex: 0 0 100%; aspect-ratio: 4 / 3; scroll-snap-align: center;
-  display: flex; align-items: center; justify-content: center; font-size: 96px;
 }
 .carrusel__slide img { width: 100%; height: 100%; object-fit: cover; }
 .carrusel__flecha {
@@ -1039,7 +999,7 @@ a.dropdown-menu__item { display: block; text-decoration: none; color: inherit; }
 .carrusel__miniaturas { display: flex; gap: 6px; overflow-x: auto; flex: 0 0 auto; margin-top: calc(-1 * var(--espacio-s)); }
 .carrusel__mini {
   flex: 0 0 52px; height: 52px; padding: 0; border-radius: 8px; overflow: hidden; cursor: pointer;
-  border: 2px solid transparent; background: var(--azul-suave); font-size: 22px; opacity: 0.6;
+  border: 2px solid transparent; background: var(--fondo-foto); opacity: 0.6;
 }
 .carrusel__mini img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .carrusel__mini--sel { border-color: var(--azul-primario); opacity: 1; }
@@ -1047,7 +1007,7 @@ a.dropdown-menu__item { display: block; text-decoration: none; color: inherit; }
 .ficha__bloque { background: var(--superficie-tarjeta); border-radius: var(--radio-card); padding: var(--espacio-m); flex: 0 0 auto; }
 .ficha__meta { font-size: 12px; color: var(--texto-secundario); }
 .ficha__nombre { font-size: 20px; margin: 4px 0; line-height: 1.2; }
-.ficha__precio { font-size: 24px; font-weight: 700; color: var(--azul-primario); margin: 6px 0 4px; }
+.ficha__precio { font-size: 24px; font-weight: 700; margin: 6px 0 4px; }
 .ficha__promo { font-size: 12px; color: var(--verde-texto); background: var(--verde-fondo); border-radius: var(--radio-chip); padding: 4px 8px; margin-top: 6px; }
 .ficha__stock { font-size: 13px; margin-top: 8px; }
 .ficha__stock--ok { color: var(--verde-texto); }
@@ -1066,7 +1026,6 @@ a.dropdown-menu__item { display: block; text-decoration: none; color: inherit; }
 .ficha__lista { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.7; }
 .ficha__reco { display: flex; gap: var(--espacio-s); overflow-x: auto; }
 .ficha__reco .catalogo-card { flex: 0 0 120px; background: var(--fondo-app); box-shadow: none; }
-.ficha__reco .catalogo-card__img { font-size: 32px; }
 .ficha__stepper { display: flex; align-items: center; gap: 4px; font-weight: 600; }
 .ficha__stepper .icon-btn:disabled { opacity: 0.35; }
 #footer-ficha .btn-cobrar { flex: 1; width: auto; }
@@ -1076,3 +1035,173 @@ a.dropdown-menu__item { display: block; text-decoration: none; color: inherit; }
 .ficha__entrega--destacado svg, .ficha__entrega--destacado .ficha__entrega-titulo { color: var(--verde-texto); }
 .ficha__entrega-titulo { font-size: 14px; font-weight: 600; }
 .ficha__entrega-detalle { font-size: 12px; color: var(--texto-secundario); margin-top: 2px; }
+
+/* ── Tablet: misma app, mas aire y mas columnas ───────────────────────── */
+@media (min-width: 600px) {
+  .catalogo-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--espacio-m); }
+  .categoria { flex: 1 1 0; }
+  .vista-cobro .contenido, .vista-documento .contenido, .vista-documento .documento-footer { padding-inline: max(16px, calc((100% - 640px) / 2)); }
+  .sheet { max-width: 640px; margin-inline: auto; }
+}
+
+/* ── Escritorio: navegacion lateral + contenido a todo el ancho ───────── */
+@media (min-width: 960px) {
+  .app { display: grid; grid-template-columns: 232px minmax(0, 1fr); }
+  .lateral {
+    display: flex; flex-direction: column; gap: 4px;
+    padding: 32px 16px 24px; background: var(--fondo-app);
+  }
+  .lateral__logo { width: 112px; margin: 0 12px 32px; mix-blend-mode: multiply; }
+  .lateral__link {
+    display: flex; align-items: center; gap: 12px; padding: 11px 12px;
+    border-radius: 10px; color: var(--texto-secundario); text-decoration: none; font-size: 15px; font-weight: 500;
+  }
+  .lateral__link svg { width: 20px; height: 20px; }
+  .lateral__link:hover { background: #EBEBF2; color: var(--texto-principal); }
+  .lateral__link[aria-current] { background: var(--azul-suave); color: var(--azul-primario); font-weight: 600; }
+  .lateral__pie { margin-top: auto; padding: 0 12px; font-size: 12px; line-height: 1.6; color: var(--texto-secundario); }
+  .lateral__pie strong { display: block; font-size: 14px; color: var(--texto-principal); }
+
+  .app-screen { --margen: max(40px, calc((100% - 1240px) / 2)); background: var(--superficie-tarjeta); }
+  .topbar { background: none; padding: 28px var(--margen) 16px; gap: 12px; }
+  .topbar .icon-btn:first-child { margin-left: -10px; }
+  .topbar__titulo { font-size: 28px; letter-spacing: -0.02em; gap: 6px; }
+  .topbar__titulo-extra { font-size: 15px; letter-spacing: 0; font-weight: 500; }
+  .topbar__subtitulo { font-size: 14px; margin-top: 2px; }
+  .buscador { margin: 0 var(--margen) 16px; max-width: 420px; background: var(--fondo-app); border-radius: 10px; }
+  .contenido { padding: 8px var(--margen) 48px; }
+
+  /* Carros: una fila por carro */
+  .vista-index .contenido { gap: 0; }
+  .fab { top: 32px; bottom: auto; right: calc(var(--margen) + 52px); padding: 12px 18px; border-radius: 10px; box-shadow: none; }
+  .fab:hover, .btn-cobrar:not(:disabled):hover { background: var(--azul-primario-hover); }
+  .tarjeta-carro {
+    display: grid; grid-template-columns: minmax(180px, 1.2fr) minmax(220px, 1.3fr) 100px 150px;
+    column-gap: 24px; row-gap: 2px; align-items: center;
+    padding: 14px 12px; margin: 0 -12px; min-height: 92px; align-content: center;
+    border-radius: 0; box-shadow: none; border-bottom: 1px solid #ECECF2; flex: 0 0 auto;
+  }
+  .tarjeta-carro:hover { background: var(--fondo-app); }
+  .tarjeta-carro__fila-top, .tarjeta-carro__fila-bottom { display: contents; }
+  .tarjeta-carro__cliente { grid-area: 1 / 1; font-size: 16px; font-weight: 600; color: var(--texto-principal); align-self: end; }
+  .tarjeta-carro__numero { grid-area: 2 / 1; font-size: 13px; font-weight: 400; color: var(--texto-secundario); align-self: start; }
+  .tarjeta-carro__fotos { grid-area: 1 / 2 / 3; }
+  .tarjeta-carro__fotos img { width: 60px; height: 60px; }
+  .chip-estado { grid-area: 1 / 3 / 3; justify-self: start; font-size: 12px; }
+  .tarjeta-carro__total { grid-area: 1 / 4; justify-self: end; align-self: end; color: inherit; }
+  .tarjeta-carro__items { grid-area: 2 / 4; justify-self: end; align-self: start; font-size: 13px; }
+
+  /* Catalogo */
+  .vista-catalogo .contenido { gap: 32px; }
+  .categorias { gap: 16px; }
+  .categoria { font-size: 15px; }
+  .categoria img { aspect-ratio: 16 / 10; }
+  .categoria[aria-pressed="true"] img { box-shadow: 0 0 0 2px var(--superficie-tarjeta), 0 0 0 4px var(--azul-primario); }
+  .catalogo-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 32px 20px; }
+  .catalogo-card { padding: 0; box-shadow: none; border-radius: 12px; }
+  .catalogo-card__img { border-radius: 12px; margin-bottom: 8px; }
+  .catalogo-card__img img { transition: transform 0.3s ease; }
+  .catalogo-card:hover .catalogo-card__img img { transform: scale(1.04); }
+  .catalogo-card__nombre { font-size: 15px; font-weight: 500; }
+  .catalogo-card__variante { font-size: 13px; }
+  .catalogo-card__precio { font-size: 16px; }
+
+  /* Ficha: galeria fija a la izquierda, compra a la derecha */
+  .ficha { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 420px); gap: 48px; align-items: start; }
+  .ficha__galeria { position: sticky; top: 0; }
+  .carrusel { max-width: calc(100dvh - 230px); width: 100%; margin-inline: auto; }
+  .carrusel__slide { aspect-ratio: 1; }
+  .carrusel__flecha { width: 40px; height: 40px; }
+  .carrusel__miniaturas { margin-top: 0; justify-content: safe center; }
+  .carrusel__mini { flex-basis: 64px; height: 64px; }
+  .ficha__info { gap: 0; }
+  .ficha__bloque { padding: 24px 0; border-radius: 0; border-top: 1px solid #ECECF2; }
+  .ficha__bloque:first-child { border-top: none; padding-top: 0; }
+  .ficha__nombre { font-size: 32px; letter-spacing: -0.02em; margin: 6px 0; }
+  .ficha__precio { font-size: 30px; margin-top: 16px; }
+  .ficha__meta, .ficha__stock { font-size: 14px; }
+  .ficha__titulo { font-size: 16px; }
+  .ficha__texto, .ficha__lista, .ficha__fila { font-size: 15px; }
+  .ficha__reco { gap: 12px; }
+  .ficha__reco .catalogo-card { flex-basis: 132px; background: none; }
+  #footer-ficha { border: none; }
+  #footer-ficha .footer-total__resumen { padding: 0 0 24px; }
+
+  /* Cobro: medios de pago a la izquierda, resumen a la derecha */
+  .vista-cobro .contenido { padding-inline: var(--margen); display: grid; grid-template-columns: minmax(0, 1fr) 380px; column-gap: 48px; align-content: start; }
+  .cobro__resumen { grid-area: 1 / 2; }
+  .cobro__medios { grid-area: 1 / 1; }
+  .cobro__medios .seccion-label:first-child { margin-top: 0; }
+  .vista-cobro .card { background: var(--fondo-app); box-shadow: none; padding: 24px; }
+  .vista-cobro .fila-resumen { font-size: 15px; padding: 5px 0; }
+  .vista-cobro .fila-resumen--total { font-size: 20px; padding-top: 12px; margin-top: 8px; }
+  .vista-cobro .seccion-label { font-size: 15px; color: var(--texto-principal); }
+  .linea-pago { box-shadow: 0 1px 0 #ECECF2; border-radius: 0; padding: 12px 0; }
+  .mosaico-medio { width: 140px; aspect-ratio: 4 / 3; }
+  .mosaico-medio:hover { background: var(--azul-suave); }
+
+  /* Documento: boleta centrada */
+  .vista-documento { background: var(--fondo-app); padding-block: 32px; }
+  .vista-documento .contenido, .vista-documento .documento-footer { width: 560px; margin-inline: auto; padding-inline: 40px; background: var(--superficie-tarjeta); }
+  .vista-documento .contenido { flex: 0 1 auto; border-radius: 16px 16px 0 0; }
+  .vista-documento .documento-footer { border-radius: 0 0 16px 16px; }
+
+  /* Los sheets pasan a ser un panel lateral y cubren toda la ventana */
+  .sheet-overlay, .dialog-overlay { position: fixed; }
+  .sheet-overlay { justify-content: flex-end; align-items: stretch; }
+  .sheet { width: 440px; max-height: none; margin: 0; border-radius: 0; padding: 24px; transform: translateX(100%); }
+  .sheet-overlay.abierto .sheet { transform: none; }
+  .sheet__handle { display: none; }
+  .sheet__titulo { font-size: 20px; }
+  .dialog-box { max-width: 400px; padding: 24px; }
+}
+
+/* ── Venta en tablet y escritorio: buscador del POS Escritorio a la
+   izquierda, carro del POS movil a la derecha ──────────────────────────── */
+.panel-venta { display: none; }
+@media (min-width: 700px) {
+  .vista-carrito { display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr) clamp(330px, 34vw, 420px); }
+  .vista-carrito .topbar { grid-column: 1 / -1; background: var(--superficie-tarjeta); border-bottom: 1px solid #ECECF2; padding: 12px 20px; z-index: 3; }
+  .vista-carrito { background: var(--fondo-app); }
+  .vista-carrito .toast { left: 33%; } /* sobre el buscador: no tapa el total */
+  .vista-carrito .acciones-fila { display: none; }
+  .vista-carrito .contenido { grid-area: 3 / 2; padding: 16px; }
+  .vista-carrito .footer-total { grid-area: 4 / 2; }
+  .vista-carrito .banner-solo-lectura { grid-area: 2 / 2; margin: 16px 16px 0; }
+  .vista-carrito .btn-cobrar { border-radius: 10px; font-size: 17px; }
+  .vista-carrito .footer-total__monto { font-size: 26px; color: inherit; }
+  .vista-carrito .stepper button { width: 40px; height: 40px; }
+  .vista-carrito .btn-eliminar { padding: 12px; margin: -6px; }
+  .vista-carrito .chip-toggle { padding: 9px 12px; }
+  .vista-carrito.sin-panel { grid-template-columns: minmax(0, 1fr) minmax(0, 640px) minmax(0, 1fr); }
+
+  .panel-venta { grid-area: 2 / 1 / 5; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--superficie-tarjeta); border-right: 1px solid #ECECF2; }
+  .panel-venta .buscador { margin: 16px 20px 12px; max-width: none; padding: 14px 16px; background: var(--fondo-app); border-radius: 10px; }
+  .panel-venta .buscador input { font-size: 16px; }
+  .panel-venta__categorias { display: flex; gap: 8px; flex-wrap: wrap; flex: 0 0 auto; padding: 2px 20px 14px; }
+  .chip-categoria { flex: 0 0 auto; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid #DEDEE8; background: none; color: var(--texto-principal); font-size: 14px; font-weight: 600; cursor: pointer; }
+  .chip-categoria span { margin-left: 4px; font-weight: 400; color: var(--texto-secundario); }
+  .chip-categoria[aria-pressed="true"] { background: var(--azul-suave); border-color: var(--azul-primario); color: var(--azul-primario); }
+  .panel-venta__grid { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 20px 32px; display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 24px 16px; align-content: start; }
+  .producto-venta { display: flex; flex-direction: column; min-width: 0; }
+  .producto-venta .catalogo-card { padding: 0; box-shadow: none; }
+  .producto-venta .catalogo-card__img { aspect-ratio: 5 / 4; margin-bottom: 6px; }
+  .producto-venta .catalogo-card__nombre { font-size: 14px; font-weight: 500; }
+  .producto-venta__pie { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; padding-top: 4px; }
+  .producto-venta__mas { flex: 0 0 auto; width: 44px; height: 44px; border: none; border-radius: 10px; background: var(--azul-primario); color: #fff; cursor: pointer; display: grid; place-items: center; transition: transform 0.12s ease; }
+  .producto-venta__mas:active { transform: scale(0.92); }
+  .producto-venta__mas svg { width: 20px; height: 20px; }
+}
+
+/* Tablet horizontal: la navegacion se reduce a iconos con nombre corto */
+@media (min-width: 960px) and (max-width: 1279px) {
+  .app { grid-template-columns: 88px minmax(0, 1fr); }
+  .lateral { padding: 24px 8px; }
+  .lateral__logo { width: 60px; margin: 0 auto 24px; }
+  .lateral__link { flex-direction: column; gap: 4px; padding: 10px 4px; font-size: 12px; text-align: center; }
+  .lateral__pie { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; }
+}

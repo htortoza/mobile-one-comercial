@@ -7,8 +7,8 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="phone-frame">
-    <div class="app-screen">
+  <div class="app">
+    <div class="app-screen vista-carrito">
       <div class="topbar">
         <button class="icon-btn" id="btn-volver" aria-label="Volver"></button>
         <div class="topbar__titulos">
@@ -20,7 +20,7 @@
         </div>
         <button class="icon-btn" id="btn-envio-rapido" aria-label="Enviar todo a despacho" style="display:none"></button>
         <div class="menu-wrap">
-          <button class="icon-btn" aria-label="Mas opciones" id="btn-menu"></button>
+          <button class="icon-btn" aria-label="Más opciones" id="btn-menu"></button>
           <div class="dropdown-menu" id="dropdown-menu">
             <button class="dropdown-menu__item" id="opt-cambiar-cliente">Cambiar cliente</button>
             <button class="dropdown-menu__item" id="opt-cambiar-documento">Cambiar tipo de documento</button>
@@ -29,6 +29,12 @@
         </div>
       </div>
 
+      <section class="panel-venta" id="panel-venta" aria-label="Buscar productos">
+        <label class="buscador"><span id="icono-panel"></span><input type="search" placeholder="Busca por nombre o categoría, o escanea el SKU" autocomplete="off" /></label>
+        <div class="panel-venta__categorias"></div>
+        <div class="panel-venta__grid"></div>
+      </section>
+
       <div class="banner-solo-lectura" id="banner-solo-lectura" style="display:none"></div>
 
       <div class="contenido" id="lineas-carrito"></div>
@@ -36,7 +42,7 @@
       <div class="acciones-fila" id="acciones-fila">
         <button class="btn-outline" id="btn-buscar"><span id="icono-buscar"></span>Buscar</button>
         <button class="btn-outline" id="btn-escanear"><span id="icono-escanear"></span>Escanear</button>
-        <button class="btn-outline" id="btn-catalogo">Catalogo</button>
+        <button class="btn-outline" id="btn-catalogo">Catálogo</button>
       </div>
 
       <div class="footer-total" id="footer-total">
@@ -67,6 +73,7 @@
     document.getElementById("btn-menu").innerHTML = ICONS.menu;
     document.getElementById("btn-envio-rapido").innerHTML = ICONS.despacho;
     document.getElementById("icono-buscar").outerHTML = ICONS.search;
+    document.getElementById("icono-panel")?.replaceWith(document.createRange().createContextualFragment(ICONS.search));
     document.getElementById("icono-escanear").outerHTML = ICONS.scan;
   </script>
 </body>

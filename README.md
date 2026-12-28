@@ -24,16 +24,21 @@ Abrir `http://localhost:8080/index.html`.
 - `cobro.html` — medios de pago (Efectivo/Tarjeta/Giftcard), calca
   `PagoScreen.kt` de la app real
 - `documento.html` — boleta/factura tras el cobro, calca `DocumentoScreen.kt`
-- `catalogo.html` — grilla de productos (buscador, foto/emoji, precio, % dcto,
+- `catalogo.html` — grilla de productos (buscador, foto, categorías, precio, % dcto,
   colores). Acceso: botón "Catalogo" del carrito o menú ⋮ de la lista.
 - `producto.html?sku=X&carro=ID` — ficha tipo e-commerce: carrusel de fotos
   (swipe/flechas/miniaturas), precio y oferta, stock, colores, descripción,
   medidas, características, "Combina con", y "Agregar" con cantidad (si viene
   `carro` abierto). También se abre tocando un producto en el buscador del carrito.
-- `style.css` — todo el estilo. Colores/radios/tipografía calcados de
-  `app/src/main/java/.../core/ui/theme/Color.kt`, `Dimens.kt`, `Shape.kt` de la
-  app real. Desktop: teléfono centrado con marco+notch sobre fondo oscuro.
-  Mobile real (`≤480px`): pantalla completa sin marco.
+- `style.css` — todo el estilo. Colores/radios calcados de la app real
+  (`Color.kt`, `Dimens.kt`, `Shape.kt`). Sin marco de teléfono:
+  - móvil (<700px): la app móvil a pantalla completa
+  - tablet (≥700px): la venta (`carrito.html`) usa dos paneles, buscador del
+    POS Escritorio a la izquierda y carro del POS móvil a la derecha
+  - ≥960px: navegación lateral (solo iconos hasta 1279px)
+- `img/` — fotos de producto y logo de Rosen, tomados de rosen.cl el
+  28-12-2026 solo para pruebas internas. Reemplazar o pedir autorización
+  antes de usar la demo fuera del equipo.
 - `app.js` — toda la lógica (un solo archivo, sin framework)
 - `data.js` — catálogo, carros, clientes, direcciones, etc. Fuente de verdad
   que carga el mockup (`window.MOCK_DATA`)
@@ -49,15 +54,14 @@ Pantalla lista (`index.html`):
 Pantalla carrito (`carrito.html`):
 - Agregar/quitar productos, stepper de cantidad, eliminar línea
 - Precios con oferta automática (tachado) y total recalculado en vivo
-- **Variantes de color** (ej. Zapatilla): al agregar un producto con
+- **Variantes de color** (ej. Poltrona Newton): al agregar un producto con
   `variantes` en el catálogo, se abre un selector de color **dentro del
   drawer** (sheet), con swatch por color y stock por color. Colores sin
   stock se ven atenuados y no son seleccionables.
 - **"Lleva algo más" (venta cruzada)**: si el producto agregado tiene
   `recomienda` en el catálogo, se muestra un paso **dentro del mismo
   drawer** con hasta 4 productos sugeridos, cada uno con su propio botón
-  "+". Configurado hoy para: Zapatilla, Audífonos, Set Sábanas, Mochila,
-  Polerón, Lámpara.
+  "+".
 - Despacho a domicilio: toggle por línea, separa el carrito en secciones
   "Retiro en tienda" / "Para despacho", selector de dirección (+ agregar
   dirección nueva)
@@ -99,9 +103,8 @@ Pantalla documento (`documento.html`), calca `DocumentoScreen.kt`:
    **diálogo modal centrado** (`dialog-overlay`/`dialog-box` en
    `carrito.html` + `abrirDialogo()`/`cerrarDialogo()` en `app.js`) — así
    se decidió explícitamente, no cambiar sin pedirlo.
-2. **El ícono de cada producto en el catálogo es un emoji** (👟🎧🧥🔌🛏️🎒☕
-   💡📦🎁🧦🧳...) — funciona como la "imagen" del producto (no hay fotos
-   reales). Nunca reemplazar estos por íconos SVG.
+2. **Cada producto lleva foto** (`imagenes`, archivos locales en `img/`).
+   Ya no se usan emojis.
 3. **Los íconos de interfaz (chrome) sí son SVG**: buscar, carrito vacío,
    despacho/camión, home/store del toggle retiro-despacho, check de
    confirmación, sugerencia (bombilla). Viven en el objeto `ICONS` en
@@ -114,13 +117,12 @@ Pantalla documento (`documento.html`), calca `DocumentoScreen.kt`:
 - **Agregar un producto nuevo**: sumar una entrada en `catalogo` (en
   `data.js` y reflejarlo en `data.json`). Campos: `sku`, `nombre`,
   `variante` (subtítulo estático opcional), `precio`, `precioOferta`,
-  `unidadMedida`, `stock`, `icono` (emoji).
-- **Ficha de producto**: campos opcionales en el catálogo — `imagenes`
-  (URLs; sin ellas o sin internet se usa el emoji), `marca`, `descripcion`,
+  `unidadMedida`, `stock`, `categoria`, `imagenes`.
+- **Ficha de producto**: campos opcionales en el catálogo — `marca`, `descripcion`,
   `medidas` (`{ "Largo": "190 cm", ... }`), `caracteristicas` (lista).
-  Ejemplo completo: `CAM-9010` (Cama Box American).
+  Ejemplo completo: `16016360` (Cama europea Bock).
 - **Agregar variantes de color a un producto**: agregar
-  `variantes: [{ color, stock }, ...]` a su entrada del catálogo. El
+  `variantes: [{ color, stock, foto }, ...]` (`foto` = índice en `imagenes`) a su entrada del catálogo. El
   selector de color se activa solo si existe ese campo.
 - **Agregar una recomendación cruzada**: agregar `recomienda: [sku1, sku2,
   sku3, sku4]` (mínimo 4 recomendado) a la entrada del producto origen en
@@ -141,9 +143,6 @@ Pantalla documento (`documento.html`), calca `DocumentoScreen.kt`:
 
 ## Historial de decisiones relevantes
 
-- El mockup replica el tema **claro** real de la app incluso en el fondo
-  oscuro de escritorio — el fondo oscuro es solo el marco del teléfono en
-  desktop, no un dark mode de la app.
 - Se intentó inicialmente meter TODO (eliminar carro, monto giftcard,
   color, recomendación) dentro del drawer. Se revirtió: eliminar carro y
   monto giftcard deben ser diálogo modal, igual que en la app real

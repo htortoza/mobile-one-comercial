@@ -10,12 +10,12 @@ let giftcardSeq = 1;
 // carro o agregar productos se "olvidaba" apenas se volvia a la lista.
 function guardarEstado() {
   try {
-    sessionStorage.setItem("mockCartState", JSON.stringify({ carros: DATA.carros, direcciones: DATA.direcciones, clientes: DATA.clientes }));
+    sessionStorage.setItem("mockCartStateRosen", JSON.stringify({ carros: DATA.carros, direcciones: DATA.direcciones, clientes: DATA.clientes }));
   } catch (e) {}
 }
 function cargarEstado() {
   try {
-    const raw = sessionStorage.getItem("mockCartState");
+    const raw = sessionStorage.getItem("mockCartStateRosen");
     if (!raw) return;
     const guardado = JSON.parse(raw);
     if (guardado.carros) DATA.carros = guardado.carros;
@@ -27,7 +27,7 @@ function cargarEstado() {
   } catch (e) {}
 }
 function reiniciarDemo() {
-  sessionStorage.removeItem("mockCartState");
+  sessionStorage.removeItem("mockCartStateRosen");
   window.location.href = "index.html";
 }
 // Los carritos de demo no se "gastan" al cobrar — pedido explicito: poder
@@ -130,7 +130,7 @@ function formatearFechaHora(d) {
   return `${d.getDate()} ${MESES_ANIO[d.getMonth()]} ${d.getFullYear()}, ${hh}:${mm}`;
 }
 function medioEtiqueta(medio) {
-  return { EFECTIVO: "Efectivo", TARJETA: "Tarjeta", GIFTCARD: "Giftcard", CREDITO: "Credito" }[medio] || medio;
+  return { EFECTIVO: "Efectivo", TARJETA: "Tarjeta", GIFTCARD: "Giftcard", CREDITO: "Crédito" }[medio] || medio;
 }
 function medioSigla(medio) {
   return { EFECTIVO: "$", TARJETA: "T", GIFTCARD: "G", CREDITO: "C" }[medio] || "?";
@@ -145,6 +145,44 @@ function esc(s) {
 
 function catalogoPorSku(sku) {
   return DATA.catalogo.find((a) => a.sku === sku);
+}
+
+// Busqueda unica (buscador de venta, sheet y catalogo): sin tildes, por
+// palabras sueltas, en nombre, SKU, variante, categoria y descripcion.
+const normalizar = (s) => String(s ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+function coincide(art, texto) {
+  const donde = normalizar([art.nombre, art.sku, art.variante, art.categoria, art.descripcion].join(" "));
+  return normalizar(texto).split(/\s+/).every((p) => donde.includes(p));
+}
+
+// Foto del producto; con color, la foto de ese color.
+function fotoHtml(art, color) {
+  const v = (art.variantes || []).find((x) => x.color === color);
+  return `<img src="${esc(art.imagenes[v?.foto ?? 0])}" alt="" />`;
+}
+
+// Re-render animado (FLIP): lo nuevo aparece, lo que sale se desvanece y el
+// resto se desliza a su lugar. Cada elemento se identifica con data-k.
+function animarCambio(cont, render) {
+  const rects = () => new Map([...cont.querySelectorAll("[data-k]")].map((el) => [el.dataset.k, { el, r: el.getBoundingClientRect() }]));
+  const antes = rects();
+  render();
+  if (!antes.size || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const despues = rects();
+  const opts = { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" };
+  despues.forEach(({ el, r }, k) => {
+    const a = antes.get(k);
+    if (!a) el.animate([{ opacity: 0, transform: "scale(.97)" }, { opacity: 1, transform: "none" }], opts);
+    else if (a.r.left !== r.left || a.r.top !== r.top) {
+      el.animate([{ transform: `translate(${a.r.left - r.left}px, ${a.r.top - r.top}px)` }, { transform: "none" }], opts);
+    }
+  });
+  antes.forEach(({ el, r }, k) => {
+    if (despues.has(k)) return;
+    el.style.cssText += `;position:fixed;margin:0;pointer-events:none;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
+    cont.appendChild(el);
+    el.animate([{ opacity: 1 }, { opacity: 0, transform: "scale(.97)" }], { duration: 150 }).onfinish = () => el.remove();
+  });
 }
 
 function qs(param) {
@@ -174,7 +212,7 @@ const ICONS = {
 // ── Colores de variante (swatch visual en el selector) ──────────────────
 const COLOR_HEX = {
   Negro: "#1a1a1a", Blanco: "#f5f5f5", Rojo: "#e0313a", Azul: "#1A1AE6",
-  Gris: "#8a8a8a", Beige: "#d8c9a3", Verde: "#1e7a3c",
+  Grafito: "#454a54", "Gris claro": "#b4b4b6", Perla: "#d9d0cb", Crudo: "#efe6dc", "Verde agua": "#93c4ae",
 };
 function colorHex(nombre) {
   return COLOR_HEX[nombre] || "#c7c7f5";
@@ -261,7 +299,7 @@ function initListaCarros() {
   document.getElementById("titulo-tienda").textContent = `${DATA.tienda.nombre} · ${DATA.tienda.vendedor}`;
 
   const input = document.getElementById("buscar-carro");
-  const render = () => {
+  const pintar = () => {
     const query = (input.value || "").trim().toLowerCase();
     const carros = DATA.carros
       .filter((c) => c.id !== "nuevo")
@@ -272,7 +310,7 @@ function initListaCarros() {
         <div class="estado-vacio">
           <div class="estado-vacio__icono">${ICONS.search}</div>
           <div class="estado-vacio__titulo">Sin resultados</div>
-          <div class="estado-vacio__detalle">Ningun carro coincide con "${esc(query)}".</div>
+          <div class="estado-vacio__detalle">Ningún carro coincide con "${esc(query)}".</div>
         </div>`;
       return;
     }
@@ -282,26 +320,24 @@ function initListaCarros() {
         const { total, items } = calcularCarro(c);
         const color = ESTADO_COLOR[c.estado];
         return `
-        <div class="tarjeta-carro" data-id="${c.id}">
+        <a class="tarjeta-carro" href="carrito.html?id=${c.id}" data-k="${c.id}">
           <div class="tarjeta-carro__fila-top">
             <span class="tarjeta-carro__numero">${c.numero}</span>
             <span class="chip-estado" style="background:${color.fondo};color:${color.texto}">${c.estadoLabel}</span>
           </div>
           <div class="tarjeta-carro__cliente">${esc(c.cliente)}</div>
+          <div class="tarjeta-carro__fotos">${c.lineas.slice(0, 4).map((l) => fotoHtml(catalogoPorSku(l.sku), l.colorSeleccionado)).join("")}${c.lineas.length > 4 ? `<span>+${c.lineas.length - 4}</span>` : ""}</div>
           <div class="tarjeta-carro__fila-bottom">
             <span class="tarjeta-carro__items">${items} ${items === 1 ? "producto" : "productos"}</span>
             <span class="tarjeta-carro__total">${clp(total)}</span>
           </div>
-        </div>`;
+        </a>`;
       })
       .join("");
 
-    cont.querySelectorAll(".tarjeta-carro").forEach((el) => {
-      el.addEventListener("click", () => {
-        window.location.href = `carrito.html?id=${el.dataset.id}`;
-      });
-    });
   };
+
+  const render = () => animarCambio(cont, pintar);
 
   // ── Sheet generico de esta pantalla (nuevo carro / ficha cliente) ──────
   const sheetOverlay = document.getElementById("sheet-overlay");
@@ -332,7 +368,7 @@ function initListaCarros() {
     const nuevo = {
       id: `c-${Date.now()}`,
       numero: siguienteNumeroCarro(),
-      cliente: cliente ? cliente.nombre : "Cliente generico",
+      cliente: cliente ? cliente.nombre : "Cliente genérico",
       clienteRut: cliente ? cliente.rut : null,
       estado: "ABIERTO",
       estadoLabel: "Abierto",
@@ -364,12 +400,12 @@ function initListaCarros() {
         const pintar = () => {
           const query = (input.value || "").trim().toLowerCase();
           let html = "";
-          if (!query || "cliente generico".includes(query)) {
+          if (!query || "cliente genérico cliente generico".includes(query)) {
             html += `
             <div class="cliente-row cliente-row--seleccionable" id="fila-cliente-generico">
               <div class="cliente-avatar cliente-avatar--generico">${ICONS.persona}</div>
               <div class="cliente-row__info">
-                <div class="cliente-row__nombre">Cliente generico</div>
+                <div class="cliente-row__nombre">Cliente genérico</div>
                 <div class="cliente-row__detalle">Sin datos asociados</div>
               </div>
             </div>`;
@@ -382,7 +418,7 @@ function initListaCarros() {
               <button class="cliente-avatar" data-accion="ficha-cliente" data-rut="${esc(c.rut)}" aria-label="Ver ficha de ${esc(c.nombre)}">${ICONS.persona}</button>
               <div class="cliente-row__info cliente-row__info--click" data-accion="elegir-cliente" data-rut="${esc(c.rut)}">
                 <div class="cliente-row__nombre">${esc(c.nombre)}</div>
-                <div class="cliente-row__detalle">${esc(c.rut)}${c.credito ? " · Con credito" : ""}</div>
+                <div class="cliente-row__detalle">${esc(c.rut)}${c.credito ? " · Con crédito" : ""}</div>
               </div>
             </div>`,
             )
@@ -426,18 +462,18 @@ function initListaCarros() {
       </div>
       ${cliente.credito ? `
       <div class="banner-credito" style="margin-top:8px">
-        <span class="banner-credito__label">Credito disponible</span>
+        <span class="banner-credito__label">Crédito disponible</span>
         <span class="banner-credito__monto">${clp(cliente.credito)}</span>
-      </div>` : `<div class="sheet__item-detalle" style="margin-top:8px">Sin linea de credito.</div>`}
+      </div>` : `<div class="sheet__item-detalle" style="margin-top:8px">Sin línea de crédito.</div>`}
 
       <div class="sheet__subtitulo">Direcciones guardadas</div>
       <div id="lista-direcciones-cliente"></div>
       <div class="sheet__nueva-direccion" id="form-nueva-direccion-cliente" style="display:none">
-        <input class="sheet__input" id="fc-dir-calle" type="text" placeholder="Calle y numero" />
+        <input class="sheet__input" id="fc-dir-calle" type="text" placeholder="Calle y número" />
         <input class="sheet__input" id="fc-dir-comuna" type="text" placeholder="Comuna" style="margin-top:8px" />
-        <button class="btn-cobrar" id="fc-dir-guardar" style="width:100%;margin-top:8px">Guardar direccion</button>
+        <button class="btn-cobrar" id="fc-dir-guardar" style="width:100%;margin-top:8px">Guardar dirección</button>
       </div>
-      <button class="btn-outline" id="fc-dir-agregar" style="margin-top:8px;height:auto;padding:12px">+ Agregar direccion</button>
+      <button class="btn-outline" id="fc-dir-agregar" style="margin-top:8px;height:auto;padding:12px">+ Agregar dirección</button>
 
       <button class="btn-cobrar" id="fc-usar-cliente" style="width:100%;margin-top:16px">Usar este cliente</button>`,
       (root) => {
@@ -475,7 +511,7 @@ function initListaCarros() {
           root.querySelector("#fc-dir-calle").value = "";
           root.querySelector("#fc-dir-comuna").value = "";
           pintarDirecciones();
-          mostrarToast("Direccion agregada");
+          mostrarToast("Dirección agregada");
         });
         root.querySelector("#fc-usar-cliente").addEventListener("click", () => crearCarroNuevo(cliente));
       },
@@ -545,7 +581,7 @@ function initCarritoDetalle() {
     const banner = document.getElementById("banner-solo-lectura");
     if (!editable) {
       const msg = {
-        EN_COBRO: "Este carro esta en proceso de cobro — solo lectura.",
+        EN_COBRO: "Este carro está en proceso de cobro — solo lectura.",
         PAGADO: "Este carro ya fue pagado — solo lectura.",
         ANULADO: "Este carro fue anulado.",
       }[carro.estado] || "Solo lectura.";
@@ -630,7 +666,7 @@ function initCarritoDetalle() {
         bloqueEntrega = `
         <div class="tarjeta-linea__envio">
           <div class="tarjeta-linea__envio-info">
-            <div class="tarjeta-linea__envio-texto">Envio a: ${esc(direccion.direccion)}</div>
+            <div class="tarjeta-linea__envio-texto">Envío a: ${esc(direccion.direccion)}</div>
             ${tipoLinea ? `<div class="tarjeta-linea__envio-detalle">${tipoLinea}</div>` : ""}
             ${fechaHoraLinea ? `<div class="tarjeta-linea__envio-detalle">${fechaHoraLinea}</div>` : ""}
             ${nombreReceptorLinea ? `<div class="tarjeta-linea__envio-detalle">${nombreReceptorLinea}</div>` : ""}
@@ -641,7 +677,7 @@ function initCarritoDetalle() {
         bloqueEntrega = `
         <div class="tarjeta-linea__envio">
           <div class="tarjeta-linea__envio-info">
-            <div class="tarjeta-linea__envio-texto">Falta elegir direccion de despacho</div>
+            <div class="tarjeta-linea__envio-texto">Falta elegir dirección de despacho</div>
           </div>
           <button class="link-inline" data-accion="cambiar-direccion">Elegir</button>
         </div>`;
@@ -662,9 +698,9 @@ function initCarritoDetalle() {
     }
 
     return `
-      <div class="tarjeta-linea ${l.esDespacho ? "tarjeta-linea--despacho" : ""}" data-index="${idx}">
+      <div class="tarjeta-linea ${l.esDespacho ? "tarjeta-linea--despacho" : ""}" data-index="${idx}" data-k="${l.sku}-${l.colorSeleccionado || ""}">
         <div class="tarjeta-linea__fila1">
-          <div class="tarjeta-linea__img">${art.icono}</div>
+          <div class="tarjeta-linea__img">${fotoHtml(art, l.colorSeleccionado)}</div>
           <div class="tarjeta-linea__info">
             <div class="tarjeta-linea__nombre">${esc(art.nombre)}</div>
             ${subtituloExtra}
@@ -702,12 +738,12 @@ function initCarritoDetalle() {
 
   function tarjetaGiftcardHtml(idx, art, l) {
     return `
-      <div class="tarjeta-linea" data-index="${idx}">
+      <div class="tarjeta-linea" data-index="${idx}" data-k="${l.sku}-${l.montoGiftcard}-${idx}">
         <div class="tarjeta-linea__fila1">
-          <div class="tarjeta-linea__img">${art.icono}</div>
+          <div class="tarjeta-linea__img">${fotoHtml(art, l.colorSeleccionado)}</div>
           <div class="tarjeta-linea__info">
             <div class="tarjeta-linea__nombre">${esc(art.nombre)}</div>
-            <div class="tarjeta-linea__variante">Codigo: GFT-${1000 + idx}</div>
+            <div class="tarjeta-linea__variante">Código: GFT-${1000 + idx}</div>
           </div>
           ${editable ? `<button class="btn-eliminar" data-accion="eliminar">${ICONS.trash}</button>` : ""}
         </div>
@@ -721,11 +757,14 @@ function initCarritoDetalle() {
   }
 
   function renderLineas() {
+    animarCambio(contLineas, pintarLineas);
+  }
+  function pintarLineas() {
     if (carro.lineas.length === 0) {
       contLineas.innerHTML = `
         <div class="estado-vacio">
           <div class="estado-vacio__icono">${ICONS.cart}</div>
-          <div class="estado-vacio__titulo">Carro vacio</div>
+          <div class="estado-vacio__titulo">Carro vacío</div>
           <div class="estado-vacio__detalle">${editable ? "Agrega productos escaneando o buscando por nombre y SKU." : "Este carro no tiene productos."}</div>
         </div>`;
     } else {
@@ -858,7 +897,7 @@ function initCarritoDetalle() {
               l.fechaDespacho = fechasDespachoRegular()[0].value;
             }
           });
-          mostrarToast("Todo el carro se enviara a domicilio");
+          mostrarToast("Todo el carro se enviará a domicilio");
         }
         renderLineas();
         renderFooter();
@@ -894,7 +933,7 @@ function initCarritoDetalle() {
       <div class="sheet__handle"></div>
       <div style="display:flex;align-items:center;justify-content:space-between">
         <div class="sheet__titulo" style="display:flex;align-items:center;gap:8px">
-          <span style="color:var(--azul-primario);display:flex">${ICONS.suggest}</span><span>Ofrece tambien</span>
+          <span style="color:var(--azul-primario);display:flex">${ICONS.suggest}</span><span>Ofrece también</span>
         </div>
         <button class="icon-btn sheet__cerrar" aria-label="Cerrar">${ICONS.close}</button>
       </div>
@@ -907,7 +946,7 @@ function initCarritoDetalle() {
           .map(
             (reco) => `
           <div class="sheet__item" data-sku="${reco.sku}">
-            <div class="tarjeta-linea__img" style="width:36px;height:36px;font-size:17px">${reco.icono}</div>
+            <div class="tarjeta-linea__img">${fotoHtml(reco)}</div>
             <div class="sheet__item-info">
               <div class="sheet__item-nombre">${esc(reco.nombre)}</div>
               <div class="sheet__item-detalle">${clp(reco.precioOferta ?? reco.precio)}</div>
@@ -1011,7 +1050,74 @@ function initCarritoDetalle() {
   }
 
   // ── Sheet: agregar producto (Buscar / Escanear) ───────────────────────
+  // En tablet y escritorio el buscador esta siempre a la vista: en vez del
+  // sheet, se vuelve a el.
+  const conPanel = matchMedia("(min-width: 700px)");
+  function agregarDesdePanel(sku) {
+    const art = catalogoPorSku(sku);
+    if (art.tipo === "giftcard") return abrirDialogoMontoGiftcard(sku);
+    if (art.variantes) return mostrarColorSheet(sku);
+    const enCarro = carro.lineas.filter((l) => l.sku === sku).reduce((n, l) => n + l.cantidad, 0);
+    agregarLineaAlCarro(sku);
+    renderLineas();
+    renderFooter();
+    if (art.stock - enCarro <= 0) return abrirSheetMultitienda(carro.lineas.findIndex((l) => l.sku === sku));
+    mostrarToast(`${art.nombre} agregado`);
+    if (!enCarro) despuesDeAgregar(sku);
+  }
+  function initPanelVenta() {
+    const panel = document.getElementById("panel-venta");
+    if (!editable) { panel.remove(); document.querySelector(".app-screen").classList.add("sin-panel"); return; }
+    const input = panel.querySelector("input");
+    const chips = panel.querySelector(".panel-venta__categorias");
+    const grid = panel.querySelector(".panel-venta__grid");
+    const nombres = [...new Set(DATA.catalogo.map((a) => a.categoria).filter(Boolean))];
+    let categoria = "";
+    let items = [];
+    const pintar = () => {
+      const encontrados = DATA.catalogo.filter((a) => coincide(a, input.value.trim()));
+      items = encontrados.filter((a) => !categoria || a.categoria === categoria);
+      chips.innerHTML = ["", ...nombres].map((c) => `
+        <button class="chip-categoria" data-categoria="${c}" aria-pressed="${c === categoria}">${c || "Todo"} <span>${encontrados.filter((a) => !c || a.categoria === c).length}</span></button>`).join("");
+      grid.innerHTML = items.map((a) => {
+        const stock = a.variantes ? a.variantes.reduce((n, v) => n + v.stock, 0) : a.stock;
+        const foto = `<div class="catalogo-card__img">${fotoHtml(a)}</div><div class="catalogo-card__nombre">${esc(a.nombre)}</div>`;
+        const detalle = a.tipo === "giftcard" ? "Monto a elección" : stock > 0 ? `Stock ${stock}` : "Pedir a otra tienda";
+        return `
+        <div class="producto-venta" data-k="${a.sku}">
+          ${a.tipo === "giftcard" ? `<div class="catalogo-card">${foto}</div>` : `<a class="catalogo-card" href="producto.html?sku=${a.sku}&carro=${carro.id}">${foto}</a>`}
+          <div class="producto-venta__pie">
+            <div><div class="catalogo-card__precio">${a.tipo === "giftcard" ? "" : clp(a.precioOferta ?? a.precio)}</div>
+            <div class="catalogo-card__variante">${detalle}</div></div>
+            <button class="producto-venta__mas" data-sku="${a.sku}" aria-label="Agregar ${esc(a.nombre)}">${ICONS.plus}</button>
+          </div>
+        </div>`;
+      }).join("") || `<div class="catalogo-vacio">Ningún producto coincide con "${esc(input.value.trim())}"${categoria ? ` en ${esc(categoria)}` : ""}.</div>`;
+    };
+    const render = () => { grid.scrollTop = 0; animarCambio(grid, pintar); };
+    input.addEventListener("input", render);
+    // Lector de codigos o Enter: si queda un solo resultado, se agrega directo.
+    input.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || !input.value.trim()) return;
+      const art = DATA.catalogo.find((a) => normalizar(a.sku) === normalizar(input.value.trim())) || (items.length === 1 && items[0]);
+      if (!art) return;
+      input.value = "";
+      render();
+      agregarDesdePanel(art.sku);
+    });
+    chips.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (b) { categoria = b.dataset.categoria; render(); }
+    });
+    grid.addEventListener("click", (e) => {
+      const b = e.target.closest(".producto-venta__mas");
+      if (b) agregarDesdePanel(b.dataset.sku);
+    });
+    pintar();
+  }
+
   function mostrarListaAgregarProducto() {
+    if (conPanel.matches) { cerrarSheet(); return; }
     abrirSheet(
       `
       <div class="sheet__handle"></div>
@@ -1027,7 +1133,7 @@ function initCarritoDetalle() {
         const lista = root.querySelector("#sheet-lista");
         const render = () => {
           const query = (input.value || "").trim().toLowerCase();
-          const resultados = DATA.catalogo.filter((a) => !query || a.nombre.toLowerCase().includes(query) || a.sku.toLowerCase().includes(query));
+          const resultados = DATA.catalogo.filter((a) => coincide(a, query));
           if (resultados.length === 0) {
             lista.innerHTML = `<div class="sheet__item-detalle" style="padding:12px 0">Sin resultados para "${esc(query)}".</div>`;
             return;
@@ -1050,7 +1156,7 @@ function initCarritoDetalle() {
               }
               return `
               <div class="sheet__item" data-sku="${a.sku}">
-                <div class="tarjeta-linea__img" style="width:36px;height:36px;font-size:17px">${a.icono}</div>
+                <div class="tarjeta-linea__img">${fotoHtml(a)}</div>
                 <div class="sheet__item-info">
                   <div class="sheet__item-nombre">${esc(a.nombre)}</div>
                   <div class="sheet__item-detalle">${sinStock ? "Sin stock local — pide desde otra tienda al agregarlo" : detalle}</div>
@@ -1111,17 +1217,17 @@ function initCarritoDetalle() {
       `
       <div class="sheet__handle"></div>
       <div style="display:flex;align-items:center;justify-content:space-between">
-        <div class="sheet__titulo">Direccion de despacho</div>
+        <div class="sheet__titulo">Dirección de despacho</div>
         <button class="icon-btn sheet__cerrar" aria-label="Cerrar">${ICONS.close}</button>
       </div>
-      <div class="sheet__detalle">Selecciona donde se enviara este producto.</div>
+      <div class="sheet__detalle">Selecciona donde se enviará este producto.</div>
       <div id="lista-direcciones"></div>
       <div class="sheet__nueva-direccion" id="form-nueva-direccion" style="display:none">
-        <input class="sheet__input" id="nueva-dir-calle" type="text" placeholder="Calle y numero" />
+        <input class="sheet__input" id="nueva-dir-calle" type="text" placeholder="Calle y número" />
         <input class="sheet__input" id="nueva-dir-comuna" type="text" placeholder="Comuna" style="margin-top:8px" />
-        <button class="btn-cobrar" id="btn-guardar-direccion" style="width:100%;margin-top:8px">Usar esta direccion</button>
+        <button class="btn-cobrar" id="btn-guardar-direccion" style="width:100%;margin-top:8px">Usar esta dirección</button>
       </div>
-      <button class="btn-outline" id="btn-nueva-direccion" style="height:auto;padding:12px;margin-top:8px">+ Agregar nueva direccion</button>
+      <button class="btn-outline" id="btn-nueva-direccion" style="height:auto;padding:12px;margin-top:8px">+ Agregar nueva dirección</button>
 
       <div class="sheet__subtitulo">Tipo de despacho</div>
       <div style="display:flex;gap:8px">
@@ -1255,7 +1361,7 @@ function initCarritoDetalle() {
         <div class="sheet__titulo">Retiro en tienda</div>
         <button class="icon-btn sheet__cerrar" aria-label="Cerrar">${ICONS.close}</button>
       </div>
-      <div class="sheet__detalle">Elige cuando el cliente pasara a retirar en ${esc(DATA.tienda.nombre)}. Desliza para ver mas fechas.</div>
+      <div class="sheet__detalle">Elige cuando el cliente pasará a retirar en ${esc(DATA.tienda.nombre)}. Desliza para ver más fechas.</div>
       <div class="calendario-horario" id="calendario-retiro"></div>
 
       <div class="sheet__subtitulo">Quien retira</div>
@@ -1394,7 +1500,7 @@ function initCarritoDetalle() {
         <div class="sheet__titulo">Sin stock local</div>
         <button class="icon-btn sheet__cerrar" aria-label="Cerrar">${ICONS.close}</button>
       </div>
-      <div class="sheet__detalle">${esc(art.nombre)} no tiene mas stock en esta tienda. Puedes pedirlo a otra tienda de la red.</div>
+      <div class="sheet__detalle">${esc(art.nombre)} no tiene más stock en esta tienda. Puedes pedirlo a otra tienda de la red.</div>
       <div class="sheet__subtitulo">Disponible en:</div>
       <div id="lista-tiendas"></div>
       <div class="sheet__subtitulo">Modalidad:</div>
@@ -1471,7 +1577,7 @@ function initCarritoDetalle() {
         const lista = root.querySelector("#lista-clientes");
         const pintar = () => {
           const query = (input.value || "").trim().toLowerCase();
-          const todos = [{ rut: null, nombre: "Cliente generico" }, ...DATA.clientes];
+          const todos = [{ rut: null, nombre: "Cliente genérico" }, ...DATA.clientes];
           const filtrados = todos.filter((c) => !query || c.nombre.toLowerCase().includes(query) || (c.rut || "").includes(query));
           lista.innerHTML = filtrados
             .map(
@@ -1541,10 +1647,10 @@ function initCarritoDetalle() {
 
         formEl.innerHTML = `
           <input class="sheet__input" id="f-rut" type="text" placeholder="RUT empresa" value="${esc(df.rut)}" style="margin-top:8px" />
-          <input class="sheet__input" id="f-razon" type="text" placeholder="Razon social" value="${esc(df.razonSocial)}" style="margin-top:8px" />
+          <input class="sheet__input" id="f-razon" type="text" placeholder="Razón social" value="${esc(df.razonSocial)}" style="margin-top:8px" />
           <input class="sheet__input" id="f-giro" type="text" placeholder="Giro" value="${esc(df.giro)}" style="margin-top:8px" />
           <input class="sheet__input" id="f-correo" type="email" placeholder="Correo" value="${esc(df.correo)}" style="margin-top:8px" />
-          <input class="sheet__input" id="f-direccion" type="text" placeholder="Direccion" value="${esc(df.direccion)}" style="margin-top:8px" />`;
+          <input class="sheet__input" id="f-direccion" type="text" placeholder="Dirección" value="${esc(df.direccion)}" style="margin-top:8px" />`;
 
         root.querySelector("#btn-guardar-doc").addEventListener("click", () => {
           carro.tipoDocumento = tipoSel;
@@ -1552,7 +1658,7 @@ function initCarritoDetalle() {
             const val = (id) => root.querySelector(id).value.trim();
             const rut = val("#f-rut"), razonSocial = val("#f-razon");
             if (!rut || !razonSocial) {
-              mostrarToast("RUT y razon social son obligatorios");
+              mostrarToast("RUT y razón social son obligatorios");
               return;
             }
             carro.datosFactura = { rut, razonSocial, giro: val("#f-giro"), correo: val("#f-correo"), direccion: val("#f-direccion") };
@@ -1570,7 +1676,7 @@ function initCarritoDetalle() {
     abrirDialogo(
       `
       <div class="dialog-box__titulo">Eliminar carro</div>
-      <div class="dialog-box__texto">El carro ${carro.numero} y todos sus productos seran eliminados. Esta accion no se puede deshacer.</div>
+      <div class="dialog-box__texto">El carro ${carro.numero} y todos sus productos serán eliminados. Esta acción no se puede deshacer.</div>
       <div class="dialog-box__acciones">
         <button class="btn-outline" id="del-cancelar">Cancelar</button>
         <button class="btn-cobrar" id="del-confirmar" style="width:auto;flex:1;background:var(--rojo-error)">Eliminar</button>
@@ -1610,6 +1716,7 @@ function initCarritoDetalle() {
   document.getElementById("opt-cambiar-documento").addEventListener("click", () => { dropdown.classList.remove("abierto"); abrirSheetTipoDocumento(); });
   document.getElementById("opt-eliminar-carro").addEventListener("click", () => { dropdown.classList.remove("abierto"); abrirDialogoEliminarCarro(); });
 
+  initPanelVenta();
   document.getElementById("btn-buscar").addEventListener("click", mostrarListaAgregarProducto);
   document.getElementById("btn-escanear").addEventListener("click", mostrarListaAgregarProducto);
 }
@@ -1691,11 +1798,11 @@ function initCobro() {
     const hayDesglose = descuentoProductos > 0 || descuentoCarrito > 0 || hayDespacho > 0;
 
     cont.innerHTML = `
-      <div class="card">
+      <div class="cobro__resumen"><div class="card">
         <div class="fila-resumen"><span>Cliente</span><span>${esc(carro.cliente)}</span></div>
         ${tieneCredito ? `
         <div class="banner-credito">
-          <span class="banner-credito__label">Credito disponible</span>
+          <span class="banner-credito__label">Crédito disponible</span>
           <span class="banner-credito__monto">${clp(cliente.credito)}</span>
         </div>` : ""}
         <div class="fila-resumen"><span>Tipo</span><span>${esc(carro.tipoDocumento)}</span></div>
@@ -1705,22 +1812,24 @@ function initCobro() {
         ${hayDespacho > 0 ? `<div class="fila-resumen"><span>Despacho a domicilio</span><span>${hayDespacho} producto(s)${costoDespacho > 0 ? " · +" + clp(costoDespacho) : " · Gratis"}</span></div>` : ""}
         <div class="fila-resumen fila-resumen--total"><span>Total</span><span>${clp(total)}</span></div>
         ${pendiente > 0 ? `<div class="fila-resumen fila-resumen--pendiente"><span>Por asignar</span><span>${clp(pendiente)}</span></div>` : ""}
-      </div>
+      </div></div>
 
+      <div class="cobro__medios">
       <div class="seccion-label">Medios de pago</div>
-      ${carro.lineasPago.length ? carro.lineasPago.map(lineaPagoHtml).join("") : `<span class="disp-stock">Aun no hay medios agregados.</span>`}
+      ${carro.lineasPago.length ? carro.lineasPago.map(lineaPagoHtml).join("") : `<span class="disp-stock">Aún no hay medios agregados.</span>`}
 
       ${puedeAgregar ? `
       <div class="seccion-label">Agregar medio de pago</div>
       <div class="mosaico-fila">
         ${!yaEfectivo ? `<div class="mosaico-medio" id="mosaico-efectivo"><div class="icono-medio">$</div><span>Efectivo</span></div>` : ""}
         <div class="mosaico-medio" id="mosaico-giftcard"><div class="icono-medio">G</div><span>Giftcard</span></div>
-        ${tieneCredito && !yaCredito ? `<div class="mosaico-medio" id="mosaico-credito"><div class="icono-medio">C</div><span>Credito</span></div>` : ""}
+        ${tieneCredito && !yaCredito ? `<div class="mosaico-medio" id="mosaico-credito"><div class="icono-medio">C</div><span>Crédito</span></div>` : ""}
       </div>` : ""}
 
       <button class="btn-cobrar" id="btn-confirmar-cobro" style="width:100%;margin-top:16px" ${procesando ? "disabled" : ""}>
         ${procesando ? `<span class="spinner"></span>` : ""}${esc(textoBoton)}
-      </button>`;
+      </button>
+      </div>`;
 
     cont.querySelector("#mosaico-efectivo")?.addEventListener("click", () => abrirDialogoEfectivo());
     cont.querySelector("#mosaico-giftcard")?.addEventListener("click", () => abrirDialogoGiftcardPago());
@@ -1785,8 +1894,8 @@ function initCobro() {
     abrirDialogo(
       `
       <div class="dialog-box__titulo">Giftcard</div>
-      <div class="dialog-box__texto">Ingresa el codigo de la giftcard del cliente.</div>
-      <input class="dialog-box__input" id="input-codigo-giftcard-pago" type="text" placeholder="Codigo de giftcard" />
+      <div class="dialog-box__texto">Ingresa el código de la giftcard del cliente.</div>
+      <input class="dialog-box__input" id="input-codigo-giftcard-pago" type="text" placeholder="Código de giftcard" />
       <div class="dialog-box__acciones">
         <button class="btn-outline" id="gc-cancelar">Cancelar</button>
         <button class="btn-cobrar" id="gc-confirmar" style="width:auto;flex:1">Aplicar</button>
@@ -1796,7 +1905,7 @@ function initCobro() {
         root.querySelector("#gc-confirmar").addEventListener("click", () => {
           const codigo = root.querySelector("#input-codigo-giftcard-pago").value.trim();
           if (!codigo) {
-            mostrarToast("Ingresa un codigo");
+            mostrarToast("Ingresa un código");
             return;
           }
           const monto = pendienteActual();
@@ -1819,7 +1928,7 @@ function initCobro() {
     const saldoRestante = cliente.credito - monto;
     abrirDialogo(
       `
-      <div class="dialog-box__titulo">Credito disponible</div>
+      <div class="dialog-box__titulo">Crédito disponible</div>
       <div class="dialog-box__texto">
         ${esc(cliente.nombre)} tiene ${clp(cliente.credito)} de credito disponible.
         Se aplicaran ${clp(monto)} a este carro${monto >= pendienteActual() ? " — queda pagado con esto" : ""}.
@@ -1827,7 +1936,7 @@ function initCobro() {
       <div class="fila-resumen" style="margin-top:8px"><span>Saldo despues de este cobro</span><span>${clp(saldoRestante)}</span></div>
       <div class="dialog-box__acciones">
         <button class="btn-outline" id="cr-cancelar">Cancelar</button>
-        <button class="btn-cobrar" id="cr-confirmar" style="width:auto;flex:1">Aplicar credito</button>
+        <button class="btn-cobrar" id="cr-confirmar" style="width:auto;flex:1">Aplicar crédito</button>
       </div>`,
       (root) => {
         root.querySelector("#cr-cancelar").addEventListener("click", cerrarDialogo);
@@ -1905,7 +2014,7 @@ function initDocumento() {
     const lineaEfectivo = lineasPago.find((l) => l.medio === "EFECTIVO");
     const vuelto = lineaEfectivo && lineaEfectivo.montoRecibido > lineaEfectivo.monto ? lineaEfectivo.montoRecibido - lineaEfectivo.monto : null;
     const hayDespacho = carro.lineas.some((l) => l.esDespacho);
-    const tipoLabel = carro.tipoDocumento === "Factura" ? "Factura electronica" : "Boleta electronica";
+    const tipoLabel = carro.tipoDocumento === "Factura" ? "Factura electrónica" : "Boleta electrónica";
 
     // Detalle de como se entrega esta linea — el costo de despacho express se
     // ve aca mismo, pegado al producto que lo genera (no solo en el total).
@@ -1961,7 +2070,7 @@ function initDocumento() {
     let filasProducto = "";
     if (grupoLlevar.length) filasProducto += `<div class="separador-seccion">Se lleva ahora</div>` + grupoLlevar.join("");
     if (grupoRetiro.length) filasProducto += `<div class="separador-seccion">Retiro en tienda</div>` + grupoRetiro.join("");
-    if (grupoEnvio.length) filasProducto += `<div class="separador-seccion">Envio a domicilio</div>` + grupoEnvio.join("");
+    if (grupoEnvio.length) filasProducto += `<div class="separador-seccion">Envío a domicilio</div>` + grupoEnvio.join("");
 
     const filasPago = lineasPago
       .map((l) => {
@@ -1989,7 +2098,7 @@ function initDocumento() {
         <div style="border-top:1px solid rgba(0,0,0,0.08);margin:4px 0 8px"></div>
         <div class="seccion-label">Documento emitido</div>
         <div class="fila-resumen"><span>Tipo</span><span>${tipoLabel}</span></div>
-        <div class="fila-resumen"><span>N. de comprobante</span><span>${esc(carro.docNumero)}</span></div>
+        <div class="fila-resumen"><span>N.º de comprobante</span><span>${esc(carro.docNumero)}</span></div>
         <div class="fila-resumen"><span>Fecha</span><span>${esc(carro.docFecha)}</span></div>
         <div class="fila-resumen"><span>Cliente</span><span>${esc(carro.cliente)}</span></div>
         ${carro.tipoDocumento === "Boleta" && carro.clienteRut ? `<div class="fila-resumen"><span>RUT</span><span>${esc(carro.clienteRut)}</span></div>` : ""}
@@ -2012,13 +2121,13 @@ function initDocumento() {
         <div class="fila-resumen" style="font-weight:700"><span>Vuelto</span><span style="color:var(--azul-primario)">${clp(vuelto)}</span></div>` : ""}
         ${cliente && lineasPago.some((l) => l.medio === "CREDITO") ? `
         <div class="banner-credito" style="margin-top:8px">
-          <span class="banner-credito__label">Credito disponible restante</span>
+          <span class="banner-credito__label">Crédito disponible restante</span>
           <span class="banner-credito__monto">${clp(cliente.credito)}</span>
         </div>` : ""}
 
         ${hayDespacho ? `
         <div style="border-top:1px solid rgba(0,0,0,0.08);margin:8px 0"></div>
-        <span class="disp-stock">Incluye envio de productos</span>` : ""}
+        <span class="disp-stock">Incluye envío de productos</span>` : ""}
       </div>
 
       <div class="documento-footer">
@@ -2101,26 +2210,43 @@ function initCatalogo() {
   });
 
   const input = document.getElementById("buscar-catalogo");
-  const render = () => {
+  const categorias = document.getElementById("categorias");
+  let categoria = "";
+  categorias.innerHTML = [
+    ["", "Todo", "mesa-liberty-3"],
+    ["Dormitorio", "Dormitorio", "velador-paul-2"],
+    ["Living", "Living", "mesa-liberty-2"],
+    ["Ropa de cama", "Ropa de cama", "plumon-soft-1"],
+    ["Terraza", "Terraza", "living-sendai-2"],
+  ].map(([valor, nombre, foto]) => `
+    <button class="categoria" data-categoria="${valor}"><img src="img/${foto}.webp" alt="" /><span>${nombre}</span></button>`).join("");
+
+  const pintar = () => {
+    categorias.querySelectorAll(".categoria").forEach((b) => b.setAttribute("aria-pressed", b.dataset.categoria === categoria));
     const q = input.value.trim().toLowerCase();
     // Giftcard fuera: su monto se define en el dialogo del carrito, no tiene ficha.
-    const items = DATA.catalogo.filter((a) => a.tipo !== "giftcard" && (!q || a.nombre.toLowerCase().includes(q) || a.sku.toLowerCase().includes(q)));
+    const items = DATA.catalogo.filter((a) => a.tipo !== "giftcard" && (!categoria || a.categoria === categoria) && coincide(a, q));
     grid.innerHTML = items.length
       ? items.map((a) => {
           const dcto = a.precioOferta != null ? Math.round((1 - a.precioOferta / a.precio) * 100) : 0;
-          const portada = a.imagenes?.[0]
-            ? `<img src="${esc(a.imagenes[0])}" alt="" loading="lazy" onerror="this.replaceWith('${a.icono}')" />`
-            : a.icono;
           return `
-          <a class="catalogo-card" href="producto.html?sku=${a.sku}${carroId ? `&carro=${carroId}` : ""}">
-            <div class="catalogo-card__img">${portada}${dcto ? `<span class="chip-oferta catalogo-card__dcto">-${dcto}%</span>` : ""}</div>
+          <a class="catalogo-card" data-k="${a.sku}" href="producto.html?sku=${a.sku}${carroId ? `&carro=${carroId}` : ""}">
+            <div class="catalogo-card__img">${fotoHtml(a)}${dcto ? `<span class="chip-oferta catalogo-card__dcto">-${dcto}%</span>` : ""}</div>
             <div class="catalogo-card__nombre">${esc(a.nombre)}</div>
+            <div class="catalogo-card__variante">${esc(a.variante || "")}</div>
             <div class="catalogo-card__precio">${clp(a.precioOferta ?? a.precio)}${a.precioOferta != null ? ` <s>${clp(a.precio)}</s>` : ""}</div>
             ${a.variantes ? `<div class="catalogo-card__colores">${a.variantes.map((v) => `<span class="swatch swatch--sm" style="background:${colorHex(v.color)}"></span>`).join("")}</div>` : ""}
           </a>`;
         }).join("")
-      : `<div class="sheet__item-detalle">Sin resultados para "${esc(q)}".</div>`;
+      : `<div class="catalogo-vacio">Ningún producto coincide con "${esc(input.value.trim())}"${categoria ? ` en ${esc(categoria)}` : ""}.</div>`;
   };
+  const render = () => animarCambio(grid, pintar);
+  categorias.addEventListener("click", (e) => {
+    const b = e.target.closest(".categoria");
+    if (!b) return;
+    categoria = b.dataset.categoria;
+    render();
+  });
   input.addEventListener("input", render);
   render();
 }
@@ -2150,18 +2276,18 @@ function labelEntrega(dias) {
   const d = sumarDiasHabiles(dias);
   const manana = new Date();
   manana.setDate(manana.getDate() + 1);
-  if (d.toDateString() === manana.toDateString()) return "manana";
+  if (d.toDateString() === manana.toDateString()) return "mañana";
   return `el ${DIAS_SEMANA[d.getDay()].toLowerCase()} ${d.getDate()} ${MESES_ANIO[d.getMonth()]}`;
 }
-const horas = (dias) => (dias <= 2 ? `${dias * 24} hrs` : `${dias} dias habiles`);
+const horas = (dias) => (dias <= 2 ? `${dias * 24} hrs` : `${dias} días hábiles`);
 // Devuelve las filas a mostrar: [{ destacado, titulo, detalle }]
 function promesaEntrega(cliente) {
   const P = DATA.promesaEntrega;
   const dir = cliente?.direcciones?.[0];
   if (!dir) {
     return [
-      { titulo: `Entrega en ${horas(P.generico.rm)} en Region Metropolitana`, detalle: `Llega ${labelEntrega(P.generico.rm)}` },
-      { titulo: `Entrega en ${P.generico.regiones} dias habiles a regiones`, detalle: `Llega ${labelEntrega(P.generico.regiones)}` },
+      { titulo: `Entrega en ${horas(P.generico.rm)} en Región Metropolitana`, detalle: `Llega ${labelEntrega(P.generico.rm)}` },
+      { titulo: `Entrega en ${P.generico.regiones} días hábiles a regiones`, detalle: `Llega ${labelEntrega(P.generico.regiones)}` },
     ];
   }
   const rm = esComunaRM(dir.comuna);
@@ -2169,7 +2295,7 @@ function promesaEntrega(cliente) {
   const cuando = labelEntrega(dias);
   return [{
     destacado: true,
-    titulo: cuando === "manana" ? "Disponible para entregar manana!" : `Llega ${cuando}`,
+    titulo: cuando === "mañana" ? "Disponible para entregar mañana" : `Llega ${cuando}`,
     detalle: `Entrega prioritaria en ${horas(dias)} a ${dir.comuna}${rm ? " (RM)" : ""} · ${dir.direccion}`,
   }];
 }
@@ -2198,12 +2324,11 @@ function initProducto() {
     return Math.max(0, base - enCarro);
   }
 
-  const slides = art.imagenes?.length
-    ? art.imagenes.map((src) => `<div class="carrusel__slide"><img src="${esc(src)}" alt="${esc(art.nombre)}" onerror="this.replaceWith('${art.icono}')" /></div>`)
-    : [`<div class="carrusel__slide">${art.icono}</div>`];
+  const slides = art.imagenes.map((src) => `<div class="carrusel__slide"><img src="${esc(src)}" alt="${esc(art.nombre)}" /></div>`);
   const dcto = art.precioOferta != null ? Math.round((1 - art.precioOferta / art.precio) * 100) : 0;
 
   cont.innerHTML = `
+    <div class="ficha__galeria">
     <div class="carrusel">
       <div class="carrusel__pista" id="carrusel-pista">${slides.join("")}</div>
       ${slides.length > 1 ? `
@@ -2212,8 +2337,10 @@ function initProducto() {
         <div class="carrusel__contador" id="carrusel-contador">1 / ${slides.length}</div>` : ""}
       ${dcto ? `<span class="chip-oferta carrusel__dcto">-${dcto}%</span>` : ""}
     </div>
-    ${slides.length > 1 ? `<div class="carrusel__miniaturas">${art.imagenes.map((src, i) => `<button class="carrusel__mini${i === 0 ? " carrusel__mini--sel" : ""}" data-i="${i}"><img src="${esc(src)}" alt="" onerror="this.replaceWith('${art.icono}')" /></button>`).join("")}</div>` : ""}
+    ${slides.length > 1 ? `<div class="carrusel__miniaturas">${art.imagenes.map((src, i) => `<button class="carrusel__mini${i === 0 ? " carrusel__mini--sel" : ""}" data-i="${i}"><img src="${esc(src)}" alt="" /></button>`).join("")}</div>` : ""}
+    </div>
 
+    <div class="ficha__info">
     <div class="ficha__bloque">
       <div class="ficha__meta">${art.marca ? `${esc(art.marca)} · ` : ""}SKU ${art.sku}</div>
       <h1 class="ficha__nombre">${esc(art.nombre)}</h1>
@@ -2239,12 +2366,12 @@ function initProducto() {
     ${art.tipo === "kit" ? `
     <div class="ficha__bloque">
       <div class="ficha__titulo">Incluye</div>
-      ${art.componentes.map((s) => catalogoPorSku(s)).map((c) => `<div class="ficha__fila"><span>${c.icono} ${esc(c.nombre)}</span><span>${clp(c.precioOferta ?? c.precio)}</span></div>`).join("")}
+      ${art.componentes.map((s) => catalogoPorSku(s)).map((c) => `<div class="ficha__fila"><span>${esc(c.nombre)}</span><span>${clp(c.precioOferta ?? c.precio)}</span></div>`).join("")}
     </div>` : ""}
 
     ${art.descripcion ? `
     <div class="ficha__bloque">
-      <div class="ficha__titulo">Descripcion</div>
+      <div class="ficha__titulo">Descripción</div>
       <p class="ficha__texto">${esc(art.descripcion)}</p>
     </div>` : ""}
 
@@ -2256,7 +2383,7 @@ function initProducto() {
 
     ${art.caracteristicas ? `
     <div class="ficha__bloque">
-      <div class="ficha__titulo">Caracteristicas</div>
+      <div class="ficha__titulo">Características</div>
       <ul class="ficha__lista">${art.caracteristicas.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>
     </div>` : ""}
 
@@ -2265,12 +2392,13 @@ function initProducto() {
       <div class="ficha__titulo">Combina con</div>
       <div class="ficha__reco">${art.recomienda.map((s) => catalogoPorSku(s)).map((r) => `
         <a class="catalogo-card" href="producto.html?sku=${r.sku}${carro ? `&carro=${carro.id}` : ""}">
-          <div class="catalogo-card__img">${r.icono}</div>
+          <div class="catalogo-card__img">${fotoHtml(r)}</div>
           <div class="catalogo-card__nombre">${esc(r.nombre)}</div>
           <div class="catalogo-card__precio">${clp(r.precioOferta ?? r.precio)}</div>
         </a>`).join("")}
       </div>
-    </div>` : ""}`;
+    </div>` : ""}
+    </div>`;
 
   // Carrusel: scroll-snap nativo hace el swipe; JS solo sincroniza contador,
   // miniaturas y flechas.
@@ -2291,10 +2419,18 @@ function initProducto() {
     b.addEventListener("click", () => {
       colorSel = b.dataset.color;
       cantidad = 1;
+      irA(art.variantes.find((v) => v.color === colorSel).foto);
       render();
     }));
 
+  // En escritorio la compra va junto al precio; en movil, fija abajo.
   const footer = document.getElementById("footer-ficha");
+  const escritorio = matchMedia("(min-width: 960px)");
+  const ubicarFooter = () => (escritorio.matches
+    ? cont.querySelector(".ficha__bloque").after(footer)
+    : cont.after(footer));
+  escritorio.addEventListener("change", ubicarFooter);
+  ubicarFooter();
   function render() {
     const disp = disponible();
     document.getElementById("ficha-stock").innerHTML = art.tipo === "giftcard"
@@ -2312,7 +2448,7 @@ function initProducto() {
               <div><div class="ficha__entrega-titulo">${esc(f.titulo)}</div><div class="ficha__entrega-detalle">${esc(f.detalle)}</div></div>
             </div>`).join("")
             + `<div class="ficha__entrega">${ICONS.store}<div><div class="ficha__entrega-titulo">Retiro en tienda hoy</div><div class="ficha__entrega-detalle">${esc(DATA.tienda.nombre)}</div></div></div>`
-            + (cliente?.direcciones?.length ? "" : `<div class="ficha__entrega-detalle">Asigna un cliente con direccion al carro para ver su plazo exacto.</div>`)
+            + (cliente?.direcciones?.length ? "" : `<div class="ficha__entrega-detalle">Asigna un cliente con dirección al carro para ver su plazo exacto.</div>`)
           : `<div class="ficha__entrega-detalle">Sin stock local${colorSel ? ` en ${esc(colorSel)}` : ""} — el plazo depende de la tienda que lo envie (se pide desde el carrito).</div>`}`;
     }
     const nombreColor = document.getElementById("ficha-color-nombre");
@@ -2326,7 +2462,7 @@ function initProducto() {
         <div class="ficha__stepper">
           <button class="icon-btn" id="ficha-menos" ${cantidad <= 1 ? "disabled" : ""} aria-label="Menos">${ICONS.minus}</button>
           <span>${cantidad}</span>
-          <button class="icon-btn" id="ficha-mas" ${cantidad >= disp ? "disabled" : ""} aria-label="Mas">${ICONS.plus}</button>
+          <button class="icon-btn" id="ficha-mas" ${cantidad >= disp ? "disabled" : ""} aria-label="Más">${ICONS.plus}</button>
         </div>
         <button class="btn-cobrar" id="ficha-agregar" ${disp <= 0 ? "disabled" : ""}>Agregar · ${clp((art.precioOferta ?? art.precio) * cantidad)}</button>
       </div>`;
@@ -2343,7 +2479,24 @@ function initProducto() {
   render();
 }
 
+// ── Navegacion lateral (solo se ve en escritorio, ver style.css) ───────
+function initLateral() {
+  const enCatalogo = /catalogo|producto/.test(location.pathname);
+  const link = (href, icono, texto, activo) => `<a class="lateral__link" href="${href}" ${activo ? 'aria-current="page"' : ""}>${icono}<span>${texto}</span></a>`;
+  document.querySelector(".app").insertAdjacentHTML("afterbegin", `
+    <nav class="lateral" aria-label="Principal">
+      <img class="lateral__logo" src="img/logo-rosen.webp" alt="Rosen" />
+      ${link("index.html", ICONS.cart, "Carros activos", !enCatalogo)}
+      ${link("catalogo.html", ICONS.store, "Catálogo", enCatalogo)}
+      <div class="lateral__pie"><strong>${esc(DATA.tienda.vendedor)}</strong>${esc(DATA.tienda.nombre)}<br />Mobile One POS</div>
+    </nav>`);
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") document.querySelector(".sheet-overlay.abierto, .dialog-overlay.abierto")?.click();
+});
+
 document.addEventListener("DOMContentLoaded", () => {
+  initLateral();
   initListaCarros();
   initCatalogo();
   initProducto();
