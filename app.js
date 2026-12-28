@@ -349,6 +349,19 @@ function llevarAVenta(cot) {
   }
   window.location.href = `carrito.html?id=${venta.id}`;
 }
+function estadoCarro(c) {
+  return esCotizacion(c) ? estadoCotizacion(c) : { texto: c.estadoLabel, color: ESTADO_COLOR[c.estado] };
+}
+function chipEstado(c) {
+  const { texto, color } = estadoCarro(c);
+  return `<span class="chip-estado" style="background:${color.fondo};color:${color.texto}">${texto}</span>`;
+}
+function plazoCotizacion(c) {
+  const dias = Math.round((Date.parse(c.venceEl) - Date.parse(fechaISO())) / 864e5);
+  if (dias < 0) return `Venció el ${fechaCorta(c.venceEl)}`;
+  if (dias === 0) return "Vence hoy";
+  return `Hasta el ${fechaCorta(c.venceEl)} (${dias === 1 ? "queda 1 día" : `quedan ${dias} días`})`;
+}
 function estadoCotizacion(c) {
   const venta = ventaDeCotizacion(c);
   if (venta) return { texto: "En venta", color: ESTADO_COLOR.PAGADO };
@@ -582,14 +595,12 @@ function initListaCarros() {
     cont.innerHTML = carros
       .map((c) => {
         const { total, items } = calcularCarro(c);
-        const estado = verCotizaciones ? estadoCotizacion(c) : { texto: c.estadoLabel, color: ESTADO_COLOR[c.estado] };
-        const { color } = estado;
         return `
         <div class="fila-carro${verCotizaciones ? " fila-carro--cotizacion" : ""}" data-k="${c.id}">
         <a class="tarjeta-carro" href="carrito.html?id=${c.id}">
           <div class="tarjeta-carro__fila-top">
             <span class="tarjeta-carro__numero">${c.numero}</span>
-            <span class="chip-estado" style="background:${color.fondo};color:${color.texto}">${estado.texto}</span>
+            ${chipEstado(c)}
           </div>
           <div class="tarjeta-carro__cliente">${esc(c.cliente)}</div>
           <div class="tarjeta-carro__fotos">${c.lineas.slice(0, 4).map((l) => fotoHtml(catalogoPorSku(l.sku), l.colorSeleccionado)).join("")}${c.lineas.length > 4 ? `<span>+${c.lineas.length - 4}</span>` : ""}</div>
@@ -655,8 +666,15 @@ function initCarritoDetalle() {
 
   const carroId = qs("id") || DATA.carros[0].id;
   const carro = DATA.carros.find((c) => c.id === carroId) || DATA.carros[0];
-  if (esCotizacion(carro)) return initCotizacion(carro);
+  // Una sola pantalla para todos los estados: el estado solo decide si se
+  // edita y que hace el boton principal.
   const editable = carro.estado === "ABIERTO";
+  const accion = {
+    ABIERTO: { texto: "Cobrar", ir: () => (window.location.href = `cobro.html?id=${carro.id}`) },
+    EN_COBRO: { texto: "Continuar cobro", ir: () => (window.location.href = `cobro.html?id=${carro.id}`) },
+    PAGADO: { texto: "Ver documento", ir: () => (window.location.href = `documento.html?id=${carro.id}`) },
+    COTIZACION: { texto: ventaDeCotizacion(carro) ? "Ir a la venta" : "Llevar a venta", ir: () => llevarAVenta(carro) },
+  }[carro.estado];
 
   // ── Sheet generico (drawer que sube desde abajo) — variante y recomendacion
   // viven aca. El resto (eliminar carro, monto giftcard) usa el dialogo
@@ -694,24 +712,15 @@ function initCarritoDetalle() {
   function renderEncabezado() {
     guardarEstado();
     document.getElementById("titulo-carro").textContent = carro.numero;
-    document.getElementById("subtitulo-carro").textContent = carro.desdeCotizacion ? `Desde ${carro.desdeCotizacion}` : DATA.tienda.nombre;
+    const detalle = esCotizacion(carro) ? plazoCotizacion(carro) : carro.desdeCotizacion ? `Desde ${carro.desdeCotizacion}` : DATA.tienda.nombre;
+    document.getElementById("subtitulo-carro").innerHTML = `${chipEstado(carro)} ${esc(detalle)}`;
     renderCliente();
     document.getElementById("tipo-documento").textContent = " · " + carro.tipoDocumento;
 
-    const banner = document.getElementById("banner-solo-lectura");
-    if (!editable) {
-      const msg = {
-        EN_COBRO: "Este carro está en proceso de cobro — solo lectura.",
-        PAGADO: "Este carro ya fue pagado — solo lectura.",
-        ANULADO: "Este carro fue anulado.",
-      }[carro.estado] || "Solo lectura.";
-      banner.textContent = msg;
-      banner.style.display = "block";
-      document.getElementById("btn-menu").parentElement.style.display = "none";
-      document.getElementById("acciones-fila").style.display = "none";
-      document.getElementById("btn-cotizar").style.display = "none";
-      document.getElementById("btn-cobrar").style.display = "none";
-    }
+    const btn = document.getElementById("btn-cobrar");
+    btn.hidden = !accion;
+    if (accion) btn.textContent = accion.texto;
+    for (const id of ["btn-menu", "acciones-fila", "btn-cotizar"]) document.getElementById(id).hidden = !editable;
   }
 
   // ── Lineas del carrito ───────────────────────────────────────────────
@@ -839,16 +848,15 @@ function initCarritoDetalle() {
             ${costoDespachoLinea > 0 ? `<div class="tarjeta-linea__despacho-costo">+ ${clp(costoDespachoLinea)} despacho</div>` : ""}
           </div>
         </div>
+        ${editable ? `
         <div class="tarjeta-linea__fila3">
-          ${editable ? `
           <div class="stepper">
             <button class="stepper__menos" data-accion="menos" ${puedeReducir ? "" : "disabled"}>${ICONS.minus}</button>
             <span class="stepper__num">${l.cantidad}</span>
             <button class="stepper__mas" data-accion="mas">${ICONS.plus}</button>
           </div>
           <span class="disp-stock ${stockDisponible !== null && stockDisponible <= 0 ? "disp-stock--agotado" : ""}">${stockDisponible === null ? "Disp: red" : `Disp: ${stockDisponible}`}</span>
-          ` : `<span class="disp-stock">Cantidad: ${l.cantidad}</span>`}
-        </div>
+        </div>` : ""}
         ${editable && !esKit ? `
         <div class="tarjeta-linea__fila4">
           <button class="chip-toggle ${l.esDespacho ? "chip-toggle--activo" : ""}" data-accion="despacho">${l.esDespacho ? ICONS.home : ICONS.store} ${l.esDespacho ? "Despacho" : "Se lleva"}</button>
@@ -1185,7 +1193,7 @@ function initCarritoDetalle() {
   }
   function initPanelVenta() {
     const panel = document.getElementById("panel-venta");
-    if (!editable) { panel.remove(); document.querySelector(".app-screen").classList.add("sin-panel"); return; }
+    if (!editable) { panel.remove(); document.querySelector(".app-screen").classList.add("solo-ver"); return; }
     const input = panel.querySelector("input");
     const chips = panel.querySelector(".panel-venta__categorias");
     const grid = panel.querySelector(".panel-venta__grid");
@@ -1726,9 +1734,9 @@ function initCarritoDetalle() {
         <span class="cliente-avatar ${cliente ? "" : "cliente-avatar--generico"}">${ICONS.persona}</span>
         <span class="cliente-row__info"><span class="cliente-row__nombre">${esc(carro.cliente)}</span><span class="cliente-row__detalle">${detalle}</span></span>
       </button>
-      ${editable ? `<button class="cliente-carro__cambiar">${cliente ? "Cambiar" : "Elegir cliente"}</button>` : ""}`;
+      ${editable ? `<button class="cliente-carro__cambiar">${cliente ? "Cambiar" : "Elegir cliente"}</button>` : cliente ? `<button class="cliente-carro__cambiar">Ver ficha</button>` : ""}`;
     cont.querySelector(".cliente-carro__ver").addEventListener("click", verCliente);
-    cont.querySelector(".cliente-carro__cambiar")?.addEventListener("click", abrirSheetCliente);
+    cont.querySelector(".cliente-carro__cambiar")?.addEventListener("click", editable ? abrirSheetCliente : verCliente);
   }
 
   // ── Sheet: cambiar tipo de documento ────────────────────────────────────
@@ -1856,13 +1864,11 @@ function initCarritoDetalle() {
   renderLineas();
   renderFooter();
 
-  document.getElementById("btn-volver").addEventListener("click", () => (window.location.href = "index.html"));
+  document.getElementById("btn-volver").addEventListener("click", () => (window.location.href = esCotizacion(carro) ? "index.html?ver=cotizaciones" : "index.html"));
   document.getElementById("btn-catalogo").addEventListener("click", () => (window.location.href = `catalogo.html?carro=${carro.id}`));
 
   document.getElementById("btn-cotizar").addEventListener("click", abrirDialogoCotizar);
-  document.getElementById("btn-cobrar").addEventListener("click", () => {
-    window.location.href = `cobro.html?id=${carro.id}`;
-  });
+  document.getElementById("btn-cobrar").addEventListener("click", () => accion.ir());
 
   const dropdown = document.getElementById("dropdown-menu");
   document.getElementById("btn-menu").addEventListener("click", (e) => {
@@ -1885,84 +1891,6 @@ function initCarritoDetalle() {
     history.replaceState(null, "", `?id=${carro.id}`);
     agregarDesdePanel(agregar);
   }
-}
-
-// ── Pantalla: ver una cotizacion (carrito.html con un carro COTIZACION) ──
-function initCotizacion(cot) {
-  const screen = document.querySelector(".app-screen");
-  screen.className = "app-screen vista-cotizacion";
-  const cliente = clienteDelCarro(cot);
-  const venta = ventaDeCotizacion(cot);
-  const estado = estadoCotizacion(cot);
-  const { total, items, subtotalBruto, descuentoProductos, descuentoCarrito, costoDespacho } = calcularCarro(cot);
-  const dias = Math.round((Date.parse(cot.venceEl) - Date.parse(fechaISO())) / 864e5);
-  const plazo = dias < 0 ? `Venció el ${fechaCorta(cot.venceEl)}`
-    : dias === 0 ? "Vence hoy"
-    : `Hasta el ${fechaCorta(cot.venceEl)} (${dias === 1 ? "queda 1 día" : `quedan ${dias} días`})`;
-  const nota = venta ? `Ya está en venta en el carro ${venta.numero}.`
-    : dias < 0 ? "Se venderá con los precios de hoy."
-    : "Al llevarla a venta puedes cambiar productos y cantidades.";
-  const fila = (nombre, valor) => `<div class="fila-resumen"><span>${nombre}</span><span>${valor}</span></div>`;
-
-  screen.innerHTML = `
-    <div class="topbar">
-      <button class="icon-btn" id="btn-volver" aria-label="Volver a cotizaciones">${ICONS.back}</button>
-      <div class="topbar__titulos">
-        <h1 class="topbar__titulo"><span id="titulo-carro">${cot.numero}</span></h1>
-        <div class="topbar__subtitulo">Cotización, ${items} ${items === 1 ? "producto" : "productos"}</div>
-      </div>
-      <span class="chip-estado" style="background:${estado.color.fondo};color:${estado.color.texto}">${estado.texto}</span>
-    </div>
-
-    <button class="cot-cliente cliente-carro__ver" ${cliente ? "" : "disabled"}>
-      <span class="cliente-avatar ${cliente ? "" : "cliente-avatar--generico"}">${ICONS.persona}</span>
-      <span class="cliente-row__info"><span class="cliente-row__nombre">${esc(cot.cliente)}</span><span class="cliente-row__detalle">${cliente ? esc(cliente.rut) : "Sin datos asociados"}</span></span>
-      ${cliente ? `<span class="cot-cliente__ver">Ver ficha</span>` : ""}
-    </button>
-
-    <div class="cot-productos">
-      <div class="cot-linea cot-linea--titulos" aria-hidden="true"><span>Producto</span><span>Cantidad</span><span>Precio</span><span>Total</span></div>
-      ${cot.lineas.map((l) => {
-        const art = catalogoPorSku(l.sku);
-        const { unitario, subtotal, tachado } = precioLinea(art, l);
-        const detalle = [l.colorSeleccionado, art.variante, art.unidadMedida, l.esDespacho ? "Despacho a domicilio" : ""].filter(Boolean).map(esc).join(", ");
-        return `
-        <div class="cot-linea">
-          <div class="cot-linea__foto">${fotoHtml(art, l.colorSeleccionado)}</div>
-          <div class="cot-linea__info"><div class="cot-linea__nombre">${esc(art.nombre)}</div><div class="cot-linea__detalle">${detalle}</div></div>
-          <div class="cot-linea__cantidad">${l.cantidad}<span> ×</span></div>
-          <div class="cot-linea__precio">${clp(unitario)}${tachado != null ? ` <s>${clp(tachado)}</s>` : ""}</div>
-          <div class="cot-linea__total">${clp(subtotal)}</div>
-        </div>`;
-      }).join("")}
-    </div>
-
-    <div class="cot-resumen">
-      <div class="cot-resumen__detalle">
-        ${fila("Validez", plazo)}
-        ${fila("Documento", esc(cot.tipoDocumento))}
-        ${fila("Subtotal", clp(subtotalBruto))}
-        ${descuentoProductos > 0 ? fila("Descuentos en productos", `-${clp(descuentoProductos)}`) : ""}
-        ${descuentoCarrito > 0 ? fila("Descuento en carrito", `-${clp(descuentoCarrito)}`) : ""}
-        ${costoDespacho > 0 ? fila("Despacho a domicilio", clp(costoDespacho)) : ""}
-      </div>
-      <div class="cot-resumen__total"><span>Total</span><strong>${clp(total)}</strong></div>
-      <button class="btn-cobrar" id="btn-cobrar">${venta ? "Ir a la venta" : "Llevar a venta"}</button>
-      <div class="cot-resumen__nota">${nota}</div>
-    </div>`;
-
-  screen.querySelector("#btn-volver").addEventListener("click", () => (window.location.href = "index.html?ver=cotizaciones"));
-  screen.querySelector("#btn-cobrar").addEventListener("click", () => llevarAVenta(cot));
-  screen.querySelector(".cot-cliente").addEventListener("click", () => {
-    const overlay = sheetDePagina();
-    abrirSheetFichaCliente((html, wire) => {
-      const sheet = overlay.firstElementChild;
-      sheet.innerHTML = html;
-      sheet.querySelector(".sheet__cerrar").addEventListener("click", () => overlay.classList.remove("abierto"));
-      wire(sheet);
-      overlay.classList.add("abierto");
-    }, cliente, {});
-  });
 }
 
 // ── Pantalla: cobro (medios de pago) ────────────────────────────────────
