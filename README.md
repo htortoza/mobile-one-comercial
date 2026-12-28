@@ -71,6 +71,10 @@ Pantalla carrito (`carrito.html`):
 - Giftcard: producto especial, pide monto **en un diálogo modal** (no en el
   drawer) antes de agregarse, sin stepper, código generado
 - Kits/combos: tarjeta propia mostrando qué incluye, con su propio stepper
+- **Cliente del carro**: visible sobre los productos. Tocar el nombre abre su
+  ficha (crédito y direcciones); "Cambiar" elige otro. Usa la misma lista y
+  ficha que "Nuevo carro". Al cambiarlo se quita el crédito del cliente
+  anterior y la factura toma los datos del nuevo.
 - Cambiar cliente / cambiar tipo de documento (Boleta ↔ Factura + formulario
   de datos de empresa): sheets
 - Eliminar carro: **diálogo modal** (no en el drawer), con confirmación

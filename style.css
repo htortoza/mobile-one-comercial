@@ -1036,6 +1036,16 @@ a.dropdown-menu__item { display: block; text-decoration: none; color: inherit; }
 .ficha__entrega-titulo { font-size: 14px; font-weight: 600; }
 .ficha__entrega-detalle { font-size: 12px; color: var(--texto-secundario); margin-top: 2px; }
 
+/* ── Cliente del carro: tocar el nombre abre su ficha ──────────────────── */
+.cliente-carro { flex: 0 0 auto; display: flex; align-items: center; gap: var(--espacio-s); margin: 0 var(--espacio-m) var(--espacio-s); padding: 8px 8px 8px 12px; background: var(--superficie-tarjeta); border-radius: var(--radio-card); box-shadow: 0 1px 2px rgba(22, 22, 29, 0.06); }
+.cliente-carro__ver { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0; border: none; background: none; color: inherit; text-align: left; cursor: pointer; }
+.cliente-carro__ver:disabled { cursor: default; }
+.cliente-carro .cliente-row__info span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cliente-carro .cliente-row__info .cliente-row__detalle { white-space: normal; }
+.cliente-carro__cambiar { flex: 0 0 auto; min-height: 44px; padding: 0 12px; border: none; border-radius: 10px; background: none; color: var(--azul-primario); font-size: 14px; font-weight: 600; cursor: pointer; }
+.cliente-carro__cambiar:hover { background: var(--azul-suave); }
+.cliente-row__actual { margin-left: 6px; padding: 2px 7px; border-radius: 6px; background: var(--azul-suave); color: var(--azul-primario); font-size: 11px; }
+
 /* ── Cotizaciones y carro elegido en el catalogo ───────────────────────── */
 .fab[hidden] { display: none; }
 .pestanas { display: flex; gap: 4px; margin: 0 var(--espacio-m) var(--espacio-s); padding: 4px; border-radius: 10px; background: var(--superficie-campo); }
@@ -1209,13 +1219,14 @@ a.dropdown-menu__item { display: block; text-decoration: none; color: inherit; }
    izquierda, carro del POS movil a la derecha ──────────────────────────── */
 .panel-venta { display: none; }
 @media (min-width: 700px) {
-  .vista-carrito { display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr) clamp(330px, 34vw, 420px); }
+  .vista-carrito { display: grid; grid-template: auto auto auto minmax(0, 1fr) auto / minmax(0, 1fr) clamp(330px, 34vw, 420px); }
   .vista-carrito .topbar { grid-column: 1 / -1; background: var(--superficie-tarjeta); border-bottom: 1px solid #ECECF2; padding: 12px 20px; z-index: 3; }
   .vista-carrito { background: var(--fondo-app); }
   .vista-carrito .toast { left: 33%; } /* sobre el buscador: no tapa el total */
   .vista-carrito .acciones-fila { display: none; }
-  .vista-carrito .contenido { grid-area: 3 / 2; padding: 16px; }
-  .vista-carrito .footer-total { grid-area: 4 / 2; }
+  .vista-carrito .cliente-carro { grid-area: 3 / 2; margin: 16px 16px 0; }
+  .vista-carrito .contenido { grid-area: 4 / 2; padding: 16px; }
+  .vista-carrito .footer-total { grid-area: 5 / 2; }
   .vista-carrito .banner-solo-lectura { grid-area: 2 / 2; margin: 16px 16px 0; }
   .vista-carrito .btn-cobrar { border-radius: 10px; font-size: 17px; }
   .vista-carrito .footer-total__monto { font-size: 26px; color: inherit; }
@@ -1225,7 +1236,7 @@ a.dropdown-menu__item { display: block; text-decoration: none; color: inherit; }
   .vista-carrito .chip-toggle { padding: 9px 12px; }
   .vista-carrito.sin-panel { grid-template-columns: minmax(0, 1fr) minmax(0, 640px) minmax(0, 1fr); }
 
-  .panel-venta { grid-area: 2 / 1 / 5; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--superficie-tarjeta); border-right: 1px solid #ECECF2; }
+  .panel-venta { grid-area: 2 / 1 / 6; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--superficie-tarjeta); border-right: 1px solid #ECECF2; }
   .panel-venta .buscador { margin: 16px 20px 12px; max-width: none; padding: 14px 16px; background: var(--fondo-app); border-radius: 10px; }
   .panel-venta .buscador input { font-size: 16px; }
   .panel-venta__categorias { display: flex; gap: 8px; flex-wrap: wrap; flex: 0 0 auto; padding: 2px 20px 14px; }

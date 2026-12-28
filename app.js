@@ -391,6 +391,153 @@ function elegirCarro(alElegir) {
   overlay.classList.add("abierto");
 }
 
+// ── Clientes: elegir y ver ficha (lista de carros y carro abierto) ─────
+// `abrirSheet` es el de cada pantalla; `alElegir` recibe el cliente o null
+// si es el generico; `actual` marca el que ya tiene el carro.
+function abrirSheetElegirCliente(abrirSheet, opciones) {
+  const { titulo, detalle, alElegir, actual } = opciones;
+  abrirSheet(
+    `
+    <div class="sheet__handle"></div>
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <div class="sheet__titulo">${titulo}</div>
+      <button class="icon-btn sheet__cerrar" aria-label="Cerrar">${ICONS.close}</button>
+    </div>
+    <div class="sheet__detalle">${detalle}</div>
+    <div class="sheet__buscador">${ICONS.search}<input id="buscar-cliente-nuevo" type="text" placeholder="Nombre o RUT" /></div>
+    <div class="sheet__lista" id="lista-clientes-nuevo"></div>`,
+    (root) => {
+      const input = root.querySelector("#buscar-cliente-nuevo");
+      const lista = root.querySelector("#lista-clientes-nuevo");
+      const pintar = () => {
+        const query = (input.value || "").trim().toLowerCase();
+        let html = "";
+        if (!query || "cliente genérico cliente generico".includes(query)) {
+          html += `
+          <div class="cliente-row cliente-row--seleccionable" id="fila-cliente-generico">
+            <div class="cliente-avatar cliente-avatar--generico">${ICONS.persona}</div>
+            <div class="cliente-row__info">
+              <div class="cliente-row__nombre">Cliente genérico</div>
+              <div class="cliente-row__detalle">Sin datos asociados</div>
+            </div>
+          </div>`;
+        }
+        html += DATA.clientes
+          .filter((c) => !query || c.nombre.toLowerCase().includes(query) || c.rut.toLowerCase().includes(query))
+          .map(
+            (c) => `
+          <div class="cliente-row">
+            <button class="cliente-avatar" data-accion="ficha-cliente" data-rut="${esc(c.rut)}" aria-label="Ver ficha de ${esc(c.nombre)}">${ICONS.persona}</button>
+            <div class="cliente-row__info cliente-row__info--click" data-accion="elegir-cliente" data-rut="${esc(c.rut)}">
+              <div class="cliente-row__nombre">${esc(c.nombre)}${c.rut === actual ? ` <span class="cliente-row__actual">En este carro</span>` : ""}</div>
+              <div class="cliente-row__detalle">${esc(c.rut)}${c.credito ? " · Con crédito" : ""}</div>
+            </div>
+          </div>`,
+          )
+          .join("");
+        lista.innerHTML = html || `<div class="sheet__item-detalle" style="padding:12px 0">Sin resultados para "${esc(query)}".</div>`;
+
+        lista.querySelector("#fila-cliente-generico")?.addEventListener("click", () => alElegir(null));
+        lista.querySelectorAll('[data-accion="elegir-cliente"]').forEach((el) => {
+          el.addEventListener("click", () => alElegir(DATA.clientes.find((c) => c.rut === el.dataset.rut)));
+        });
+        lista.querySelectorAll('[data-accion="ficha-cliente"]').forEach((btn) => {
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            abrirSheetFichaCliente(abrirSheet, DATA.clientes.find((c) => c.rut === btn.dataset.rut), {
+              texto: "Usar este cliente",
+              accion: alElegir,
+              volver: () => abrirSheetElegirCliente(abrirSheet, opciones),
+            });
+          });
+        });
+      };
+      input.addEventListener("input", pintar);
+      pintar();
+    },
+  );
+}
+
+// ── Sheet: ficha de cliente (datos, credito, direcciones guardadas) ────
+function abrirSheetFichaCliente(abrirSheet, cliente, { texto, accion, volver }) {
+  cliente.direcciones = cliente.direcciones || [];
+  abrirSheet(
+    `
+    <div class="sheet__handle"></div>
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      ${volver ? `<button class="icon-btn" id="fc-volver" aria-label="Volver">${ICONS.back}</button>` : ""}
+      <div class="sheet__titulo">Ficha de cliente</div>
+      <button class="icon-btn sheet__cerrar" aria-label="Cerrar">${ICONS.close}</button>
+    </div>
+    <div style="display:flex;align-items:center;gap:12px;margin:8px 0 4px">
+      <div class="cliente-avatar cliente-avatar--grande cliente-avatar--generico" style="cursor:default">${ICONS.persona}</div>
+      <div>
+        <div class="cliente-ficha__nombre">${esc(cliente.nombre)}</div>
+        <div class="cliente-ficha__rut">${esc(cliente.rut)}</div>
+      </div>
+    </div>
+    ${cliente.credito ? `
+    <div class="banner-credito" style="margin-top:8px">
+      <span class="banner-credito__label">Crédito disponible</span>
+      <span class="banner-credito__monto">${clp(cliente.credito)}</span>
+    </div>` : `<div class="sheet__item-detalle" style="margin-top:8px">Sin línea de crédito.</div>`}
+
+    <div class="sheet__subtitulo">Direcciones guardadas</div>
+    <div id="lista-direcciones-cliente"></div>
+    <div class="sheet__nueva-direccion" id="form-nueva-direccion-cliente" style="display:none">
+      <input class="sheet__input" id="fc-dir-calle" type="text" placeholder="Calle y número" />
+      <input class="sheet__input" id="fc-dir-comuna" type="text" placeholder="Comuna" style="margin-top:8px" />
+      <button class="btn-cobrar" id="fc-dir-guardar" style="width:100%;margin-top:8px">Guardar dirección</button>
+    </div>
+    <button class="btn-outline" id="fc-dir-agregar" style="margin-top:8px;height:auto;padding:12px">+ Agregar dirección</button>
+
+    ${accion ? `<button class="btn-cobrar" id="fc-usar-cliente" style="width:100%;margin-top:16px">${texto}</button>` : ""}`,
+    (root) => {
+      const listaDir = root.querySelector("#lista-direcciones-cliente");
+      const pintarDirecciones = () => {
+        listaDir.innerHTML = cliente.direcciones.length
+          ? cliente.direcciones
+              .map(
+                (d) => `
+            <div class="radio-row" style="cursor:default">
+              <div>
+                <div>${esc(d.direccion)}</div>
+                <div class="sheet__item-detalle">${esc(d.comuna)}</div>
+              </div>
+            </div>`,
+              )
+              .join("")
+          : `<div class="sheet__item-detalle" style="padding:8px 0">Sin direcciones guardadas.</div>`;
+      };
+      pintarDirecciones();
+
+      root.querySelector("#fc-dir-agregar").addEventListener("click", () => {
+        root.querySelector("#form-nueva-direccion-cliente").style.display = "block";
+        root.querySelector("#fc-dir-agregar").hidden = true;
+        root.querySelector("#fc-dir-calle").focus();
+      });
+      root.querySelector("#fc-dir-guardar").addEventListener("click", () => {
+        const calle = root.querySelector("#fc-dir-calle").value.trim();
+        const comuna = root.querySelector("#fc-dir-comuna").value.trim();
+        if (!calle || !comuna) {
+          mostrarToast("Completa calle y comuna");
+          return;
+        }
+        cliente.direcciones.push({ id: `cd-${Date.now()}`, direccion: calle, comuna });
+        guardarEstado();
+        root.querySelector("#form-nueva-direccion-cliente").style.display = "none";
+        root.querySelector("#fc-dir-agregar").hidden = false;
+        root.querySelector("#fc-dir-calle").value = "";
+        root.querySelector("#fc-dir-comuna").value = "";
+        pintarDirecciones();
+        mostrarToast("Dirección agregada");
+      });
+      root.querySelector("#fc-usar-cliente")?.addEventListener("click", () => accion(cliente));
+      root.querySelector("#fc-volver")?.addEventListener("click", volver);
+    },
+  );
+}
+
 // ── Pantalla: lista de carros ─────────────────────────────────────────
 function initListaCarros() {
   const cont = document.getElementById("lista-carros");
@@ -477,144 +624,11 @@ function initListaCarros() {
     window.location.href = `carrito.html?id=${crearCarro(cliente ? { cliente: cliente.nombre, clienteRut: cliente.rut } : {}).id}`;
   }
 
-  // ── Sheet: elegir cliente para el carro nuevo ──────────────────────────
-  function abrirSheetNuevoCarro() {
-    abrirSheet(
-      `
-      <div class="sheet__handle"></div>
-      <div style="display:flex;align-items:center;justify-content:space-between">
-        <div class="sheet__titulo">Nuevo carro</div>
-        <button class="icon-btn sheet__cerrar" aria-label="Cerrar">${ICONS.close}</button>
-      </div>
-      <div class="sheet__detalle">Selecciona el cliente para este carro.</div>
-      <div class="sheet__buscador">${ICONS.search}<input id="buscar-cliente-nuevo" type="text" placeholder="Nombre o RUT" /></div>
-      <div class="sheet__lista" id="lista-clientes-nuevo"></div>`,
-      (root) => {
-        const input = root.querySelector("#buscar-cliente-nuevo");
-        const lista = root.querySelector("#lista-clientes-nuevo");
-        const pintar = () => {
-          const query = (input.value || "").trim().toLowerCase();
-          let html = "";
-          if (!query || "cliente genérico cliente generico".includes(query)) {
-            html += `
-            <div class="cliente-row cliente-row--seleccionable" id="fila-cliente-generico">
-              <div class="cliente-avatar cliente-avatar--generico">${ICONS.persona}</div>
-              <div class="cliente-row__info">
-                <div class="cliente-row__nombre">Cliente genérico</div>
-                <div class="cliente-row__detalle">Sin datos asociados</div>
-              </div>
-            </div>`;
-          }
-          html += DATA.clientes
-            .filter((c) => !query || c.nombre.toLowerCase().includes(query) || c.rut.toLowerCase().includes(query))
-            .map(
-              (c) => `
-            <div class="cliente-row">
-              <button class="cliente-avatar" data-accion="ficha-cliente" data-rut="${esc(c.rut)}" aria-label="Ver ficha de ${esc(c.nombre)}">${ICONS.persona}</button>
-              <div class="cliente-row__info cliente-row__info--click" data-accion="elegir-cliente" data-rut="${esc(c.rut)}">
-                <div class="cliente-row__nombre">${esc(c.nombre)}</div>
-                <div class="cliente-row__detalle">${esc(c.rut)}${c.credito ? " · Con crédito" : ""}</div>
-              </div>
-            </div>`,
-            )
-            .join("");
-          lista.innerHTML = html || `<div class="sheet__item-detalle" style="padding:12px 0">Sin resultados para "${esc(query)}".</div>`;
-
-          lista.querySelector("#fila-cliente-generico")?.addEventListener("click", () => crearCarroNuevo(null));
-          lista.querySelectorAll('[data-accion="elegir-cliente"]').forEach((el) => {
-            el.addEventListener("click", () => crearCarroNuevo(DATA.clientes.find((c) => c.rut === el.dataset.rut)));
-          });
-          lista.querySelectorAll('[data-accion="ficha-cliente"]').forEach((btn) => {
-            btn.addEventListener("click", (e) => {
-              e.stopPropagation();
-              abrirSheetFichaCliente(DATA.clientes.find((c) => c.rut === btn.dataset.rut));
-            });
-          });
-        };
-        input.addEventListener("input", pintar);
-        pintar();
-      },
-    );
-  }
-
-  // ── Sheet: ficha de cliente (datos, credito, direcciones guardadas) ────
-  function abrirSheetFichaCliente(cliente) {
-    cliente.direcciones = cliente.direcciones || [];
-    abrirSheet(
-      `
-      <div class="sheet__handle"></div>
-      <div style="display:flex;align-items:center;justify-content:space-between">
-        <button class="icon-btn sheet__volver" aria-label="Volver">${ICONS.back}</button>
-        <div class="sheet__titulo">Ficha de cliente</div>
-        <button class="icon-btn sheet__cerrar" aria-label="Cerrar">${ICONS.close}</button>
-      </div>
-      <div style="display:flex;align-items:center;gap:12px;margin:8px 0 4px">
-        <div class="cliente-avatar cliente-avatar--grande cliente-avatar--generico" style="cursor:default">${ICONS.persona}</div>
-        <div>
-          <div class="cliente-ficha__nombre">${esc(cliente.nombre)}</div>
-          <div class="cliente-ficha__rut">${esc(cliente.rut)}</div>
-        </div>
-      </div>
-      ${cliente.credito ? `
-      <div class="banner-credito" style="margin-top:8px">
-        <span class="banner-credito__label">Crédito disponible</span>
-        <span class="banner-credito__monto">${clp(cliente.credito)}</span>
-      </div>` : `<div class="sheet__item-detalle" style="margin-top:8px">Sin línea de crédito.</div>`}
-
-      <div class="sheet__subtitulo">Direcciones guardadas</div>
-      <div id="lista-direcciones-cliente"></div>
-      <div class="sheet__nueva-direccion" id="form-nueva-direccion-cliente" style="display:none">
-        <input class="sheet__input" id="fc-dir-calle" type="text" placeholder="Calle y número" />
-        <input class="sheet__input" id="fc-dir-comuna" type="text" placeholder="Comuna" style="margin-top:8px" />
-        <button class="btn-cobrar" id="fc-dir-guardar" style="width:100%;margin-top:8px">Guardar dirección</button>
-      </div>
-      <button class="btn-outline" id="fc-dir-agregar" style="margin-top:8px;height:auto;padding:12px">+ Agregar dirección</button>
-
-      <button class="btn-cobrar" id="fc-usar-cliente" style="width:100%;margin-top:16px">Usar este cliente</button>`,
-      (root) => {
-        const listaDir = root.querySelector("#lista-direcciones-cliente");
-        const pintarDirecciones = () => {
-          listaDir.innerHTML = cliente.direcciones.length
-            ? cliente.direcciones
-                .map(
-                  (d) => `
-              <div class="radio-row" style="cursor:default">
-                <div>
-                  <div>${esc(d.direccion)}</div>
-                  <div class="sheet__item-detalle">${esc(d.comuna)}</div>
-                </div>
-              </div>`,
-                )
-                .join("")
-            : `<div class="sheet__item-detalle" style="padding:8px 0">Sin direcciones guardadas.</div>`;
-        };
-        pintarDirecciones();
-
-        root.querySelector("#fc-dir-agregar").addEventListener("click", () => {
-          root.querySelector("#form-nueva-direccion-cliente").style.display = "block";
-          root.querySelector("#fc-dir-agregar").hidden = true;
-          root.querySelector("#fc-dir-calle").focus();
-        });
-        root.querySelector("#fc-dir-guardar").addEventListener("click", () => {
-          const calle = root.querySelector("#fc-dir-calle").value.trim();
-          const comuna = root.querySelector("#fc-dir-comuna").value.trim();
-          if (!calle || !comuna) {
-            mostrarToast("Completa calle y comuna");
-            return;
-          }
-          cliente.direcciones.push({ id: `cd-${Date.now()}`, direccion: calle, comuna });
-          guardarEstado();
-          root.querySelector("#form-nueva-direccion-cliente").style.display = "none";
-          root.querySelector("#fc-dir-agregar").hidden = false;
-          root.querySelector("#fc-dir-calle").value = "";
-          root.querySelector("#fc-dir-comuna").value = "";
-          pintarDirecciones();
-          mostrarToast("Dirección agregada");
-        });
-        root.querySelector("#fc-usar-cliente").addEventListener("click", () => crearCarroNuevo(cliente));
-      },
-    );
-  }
+  const abrirSheetNuevoCarro = () => abrirSheetElegirCliente(abrirSheet, {
+    titulo: "Nuevo carro",
+    detalle: "Selecciona el cliente para este carro.",
+    alElegir: crearCarroNuevo,
+  });
 
   input.addEventListener("input", render);
   document.getElementById("fab-nuevo-carro").addEventListener("click", abrirSheetNuevoCarro);
@@ -681,7 +695,8 @@ function initCarritoDetalle() {
   function renderEncabezado() {
     guardarEstado();
     document.getElementById("titulo-carro").textContent = carro.numero;
-    document.getElementById("subtitulo-carro").textContent = carro.cliente + (carro.desdeCotizacion ? ` · desde ${carro.desdeCotizacion}` : "");
+    document.getElementById("subtitulo-carro").textContent = carro.desdeCotizacion ? `Desde ${carro.desdeCotizacion}` : DATA.tienda.nombre;
+    renderCliente();
     document.getElementById("tipo-documento").textContent = " · " + (esCotizacion(carro) ? "Cotización" : carro.tipoDocumento);
 
     const banner = document.getElementById("banner-solo-lectura");
@@ -1671,48 +1686,51 @@ function initCarritoDetalle() {
 
   // ── Sheet: cambiar cliente ─────────────────────────────────────────────
   function abrirSheetCliente() {
-    abrirSheet(
-      `
-      <div class="sheet__handle"></div>
-      <div style="display:flex;align-items:center;justify-content:space-between">
-        <div class="sheet__titulo">Cambiar cliente</div>
-        <button class="icon-btn sheet__cerrar" aria-label="Cerrar">${ICONS.close}</button>
-      </div>
-      <div class="sheet__buscador">${ICONS.search}<input id="input-buscar-cliente" type="text" placeholder="Nombre o RUT" /></div>
-      <div class="sheet__lista" id="lista-clientes"></div>`,
-      (root) => {
-        const input = root.querySelector("#input-buscar-cliente");
-        const lista = root.querySelector("#lista-clientes");
-        const pintar = () => {
-          const query = (input.value || "").trim().toLowerCase();
-          const todos = [{ rut: null, nombre: "Cliente genérico" }, ...DATA.clientes];
-          const filtrados = todos.filter((c) => !query || c.nombre.toLowerCase().includes(query) || (c.rut || "").includes(query));
-          lista.innerHTML = filtrados
-            .map(
-              (c) => `
-            <div class="radio-row" data-rut="${c.rut ?? ""}" data-nombre="${esc(c.nombre)}">
-              <span class="radio-dot ${carro.clienteRut === c.rut ? "radio-dot--activo" : ""}"></span>
-              <div>
-                <div>${esc(c.nombre)}</div>
-                ${c.rut ? `<div class="sheet__item-detalle">${c.rut}</div>` : ""}
-              </div>
-            </div>`,
-            )
-            .join("");
-          lista.querySelectorAll(".radio-row").forEach((row) => {
-            row.addEventListener("click", () => {
-              carro.clienteRut = row.dataset.rut || null;
-              carro.cliente = row.dataset.nombre;
-              cerrarSheet();
-              renderEncabezado();
-              mostrarToast("Cliente actualizado");
-            });
-          });
-        };
-        input.addEventListener("input", pintar);
-        pintar();
-      },
-    );
+    abrirSheetElegirCliente(abrirSheet, {
+      titulo: "Cambiar cliente",
+      detalle: "Los productos del carro se mantienen.",
+      actual: carro.clienteRut,
+      alElegir: cambiarCliente,
+    });
+  }
+  function cambiarCliente(cliente) {
+    const cambia = (cliente?.rut ?? null) !== carro.clienteRut;
+    cerrarSheet();
+    if (!cambia) return;
+    carro.cliente = cliente ? cliente.nombre : "Cliente genérico";
+    carro.clienteRut = cliente ? cliente.rut : null;
+    // Lo que era del cliente anterior no puede quedar en el carro: su credito
+    // ya aplicado y sus datos de factura.
+    carro.lineasPago = (carro.lineasPago || []).filter((l) => l.medio !== "CREDITO");
+    if (carro.tipoDocumento === "Factura") {
+      if (cliente) {
+        const dir = cliente.direcciones?.[0]?.direccion || "";
+        carro.datosFactura = { rut: cliente.rut, razonSocial: cliente.nombre, giro: "", correo: "", direccion: dir };
+      } else {
+        carro.tipoDocumento = "Boleta";
+        carro.datosFactura = null;
+      }
+    }
+    renderEncabezado();
+    mostrarToast(`Cliente del carro: ${carro.cliente}`);
+  }
+  function verCliente() {
+    const cliente = clienteDelCarro(carro);
+    if (cliente) abrirSheetFichaCliente(abrirSheet, cliente, editable ? { texto: "Cambiar cliente", accion: abrirSheetCliente } : {});
+    else if (editable) abrirSheetCliente();
+  }
+  function renderCliente() {
+    const cliente = clienteDelCarro(carro);
+    const cont = document.getElementById("cliente-carro");
+    const detalle = cliente ? `${esc(cliente.rut)}${cliente.credito ? ` · Crédito ${clp(cliente.credito)}` : ""}` : "Sin datos asociados";
+    cont.innerHTML = `
+      <button class="cliente-carro__ver" ${cliente || editable ? "" : "disabled"} aria-label="${cliente ? `Ver ficha de ${esc(cliente.nombre)}` : "Elegir cliente"}">
+        <span class="cliente-avatar ${cliente ? "" : "cliente-avatar--generico"}">${ICONS.persona}</span>
+        <span class="cliente-row__info"><span class="cliente-row__nombre">${esc(carro.cliente)}</span><span class="cliente-row__detalle">${detalle}</span></span>
+      </button>
+      ${editable ? `<button class="cliente-carro__cambiar">${cliente ? "Cambiar" : "Elegir cliente"}</button>` : ""}`;
+    cont.querySelector(".cliente-carro__ver").addEventListener("click", verCliente);
+    cont.querySelector(".cliente-carro__cambiar")?.addEventListener("click", abrirSheetCliente);
   }
 
   // ── Sheet: cambiar tipo de documento ────────────────────────────────────
