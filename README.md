@@ -105,6 +105,8 @@ Pantalla documento (`documento.html`), calca `DocumentoScreen.kt`:
   `venceEl`). Usa las mismas líneas, cliente, descuentos y pantallas; no hay
   un segundo modelo.
 - **Crear**: carro → "Cotizar" → cliente y vigencia (7, 15 o 30 días).
+- **Ver**: `carrito.html` con una cotización usa su propia vista (`initCotizacion`):
+  tabla de productos y resumen al lado desde 960px; apilado en tablet vertical y móvil.
 - **Buscar**: `index.html?ver=cotizaciones`, por cliente, RUT, número o producto.
 - **Llevar a venta**: crea un carro abierto con lo mismo. La cotización queda
   guardada como "En venta"; repetir la acción vuelve a ese carro, no lo duplica.

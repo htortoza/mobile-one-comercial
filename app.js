@@ -355,9 +355,8 @@ function estadoCotizacion(c) {
   return c.venceEl < fechaISO() ? { texto: "Vencida", color: ESTADO_COLOR.ANULADO } : { texto: "Vigente", color: ESTADO_COLOR.ABIERTO };
 }
 
-// Catalogo y ficha: a que carro va el producto. Sirve igual para vender o
-// cotizar, eso se decide despues en el carro.
-function elegirCarro(alElegir) {
+// Panel para pantallas que no traen uno en su HTML.
+function sheetDePagina() {
   let overlay = document.querySelector(".sheet-overlay");
   if (!overlay) {
     overlay = document.createElement("div");
@@ -367,6 +366,13 @@ function elegirCarro(alElegir) {
     document.querySelector(".app-screen").appendChild(overlay);
     overlay.offsetWidth; // fija el estado cerrado para que la entrada se anime
   }
+  return overlay;
+}
+
+// Catalogo y ficha: a que carro va el producto. Sirve igual para vender o
+// cotizar, eso se decide despues en el carro.
+function elegirCarro(alElegir) {
+  const overlay = sheetDePagina();
   const abiertos = DATA.carros.filter((c) => c.estado === "ABIERTO" && c.id !== "nuevo").reverse();
   const sheet = overlay.firstElementChild;
   sheet.innerHTML = `
@@ -649,6 +655,7 @@ function initCarritoDetalle() {
 
   const carroId = qs("id") || DATA.carros[0].id;
   const carro = DATA.carros.find((c) => c.id === carroId) || DATA.carros[0];
+  if (esCotizacion(carro)) return initCotizacion(carro);
   const editable = carro.estado === "ABIERTO";
 
   // ── Sheet generico (drawer que sube desde abajo) — variante y recomendacion
@@ -683,21 +690,13 @@ function initCarritoDetalle() {
   }
   dialogOverlay.addEventListener("click", (e) => { if (e.target === dialogOverlay) cerrarDialogo(); });
 
-  function textoCotizacion() {
-    const venta = ventaDeCotizacion(carro);
-    if (venta) return `Ya está en venta en el carro ${venta.numero}.`;
-    return carro.venceEl < fechaISO()
-      ? `Venció el ${fechaCorta(carro.venceEl)}. Al llevarla a venta se usan los precios de hoy.`
-      : `Válida hasta el ${fechaCorta(carro.venceEl)}. Para cambiar productos, llévala a venta.`;
-  }
-
   // ── Encabezado ─────────────────────────────────────────────────────
   function renderEncabezado() {
     guardarEstado();
     document.getElementById("titulo-carro").textContent = carro.numero;
     document.getElementById("subtitulo-carro").textContent = carro.desdeCotizacion ? `Desde ${carro.desdeCotizacion}` : DATA.tienda.nombre;
     renderCliente();
-    document.getElementById("tipo-documento").textContent = " · " + (esCotizacion(carro) ? "Cotización" : carro.tipoDocumento);
+    document.getElementById("tipo-documento").textContent = " · " + carro.tipoDocumento;
 
     const banner = document.getElementById("banner-solo-lectura");
     if (!editable) {
@@ -705,14 +704,13 @@ function initCarritoDetalle() {
         EN_COBRO: "Este carro está en proceso de cobro — solo lectura.",
         PAGADO: "Este carro ya fue pagado — solo lectura.",
         ANULADO: "Este carro fue anulado.",
-      }[carro.estado] || textoCotizacion();
+      }[carro.estado] || "Solo lectura.";
       banner.textContent = msg;
       banner.style.display = "block";
       document.getElementById("btn-menu").parentElement.style.display = "none";
       document.getElementById("acciones-fila").style.display = "none";
       document.getElementById("btn-cotizar").style.display = "none";
-      if (esCotizacion(carro)) document.getElementById("btn-cobrar").textContent = ventaDeCotizacion(carro) ? "Ir a la venta" : "Llevar a venta";
-      else document.getElementById("btn-cobrar").style.display = "none";
+      document.getElementById("btn-cobrar").style.display = "none";
     }
   }
 
@@ -1858,12 +1856,11 @@ function initCarritoDetalle() {
   renderLineas();
   renderFooter();
 
-  document.getElementById("btn-volver").addEventListener("click", () => (window.location.href = esCotizacion(carro) ? "index.html?ver=cotizaciones" : "index.html"));
+  document.getElementById("btn-volver").addEventListener("click", () => (window.location.href = "index.html"));
   document.getElementById("btn-catalogo").addEventListener("click", () => (window.location.href = `catalogo.html?carro=${carro.id}`));
 
   document.getElementById("btn-cotizar").addEventListener("click", abrirDialogoCotizar);
   document.getElementById("btn-cobrar").addEventListener("click", () => {
-    if (esCotizacion(carro)) return llevarAVenta(carro);
     window.location.href = `cobro.html?id=${carro.id}`;
   });
 
@@ -1888,6 +1885,84 @@ function initCarritoDetalle() {
     history.replaceState(null, "", `?id=${carro.id}`);
     agregarDesdePanel(agregar);
   }
+}
+
+// ── Pantalla: ver una cotizacion (carrito.html con un carro COTIZACION) ──
+function initCotizacion(cot) {
+  const screen = document.querySelector(".app-screen");
+  screen.className = "app-screen vista-cotizacion";
+  const cliente = clienteDelCarro(cot);
+  const venta = ventaDeCotizacion(cot);
+  const estado = estadoCotizacion(cot);
+  const { total, items, subtotalBruto, descuentoProductos, descuentoCarrito, costoDespacho } = calcularCarro(cot);
+  const dias = Math.round((Date.parse(cot.venceEl) - Date.parse(fechaISO())) / 864e5);
+  const plazo = dias < 0 ? `Venció el ${fechaCorta(cot.venceEl)}`
+    : dias === 0 ? "Vence hoy"
+    : `Hasta el ${fechaCorta(cot.venceEl)} (${dias === 1 ? "queda 1 día" : `quedan ${dias} días`})`;
+  const nota = venta ? `Ya está en venta en el carro ${venta.numero}.`
+    : dias < 0 ? "Se venderá con los precios de hoy."
+    : "Al llevarla a venta puedes cambiar productos y cantidades.";
+  const fila = (nombre, valor) => `<div class="fila-resumen"><span>${nombre}</span><span>${valor}</span></div>`;
+
+  screen.innerHTML = `
+    <div class="topbar">
+      <button class="icon-btn" id="btn-volver" aria-label="Volver a cotizaciones">${ICONS.back}</button>
+      <div class="topbar__titulos">
+        <h1 class="topbar__titulo"><span id="titulo-carro">${cot.numero}</span></h1>
+        <div class="topbar__subtitulo">Cotización, ${items} ${items === 1 ? "producto" : "productos"}</div>
+      </div>
+      <span class="chip-estado" style="background:${estado.color.fondo};color:${estado.color.texto}">${estado.texto}</span>
+    </div>
+
+    <button class="cot-cliente cliente-carro__ver" ${cliente ? "" : "disabled"}>
+      <span class="cliente-avatar ${cliente ? "" : "cliente-avatar--generico"}">${ICONS.persona}</span>
+      <span class="cliente-row__info"><span class="cliente-row__nombre">${esc(cot.cliente)}</span><span class="cliente-row__detalle">${cliente ? esc(cliente.rut) : "Sin datos asociados"}</span></span>
+      ${cliente ? `<span class="cot-cliente__ver">Ver ficha</span>` : ""}
+    </button>
+
+    <div class="cot-productos">
+      <div class="cot-linea cot-linea--titulos" aria-hidden="true"><span>Producto</span><span>Cantidad</span><span>Precio</span><span>Total</span></div>
+      ${cot.lineas.map((l) => {
+        const art = catalogoPorSku(l.sku);
+        const { unitario, subtotal, tachado } = precioLinea(art, l);
+        const detalle = [l.colorSeleccionado, art.variante, art.unidadMedida, l.esDespacho ? "Despacho a domicilio" : ""].filter(Boolean).map(esc).join(", ");
+        return `
+        <div class="cot-linea">
+          <div class="cot-linea__foto">${fotoHtml(art, l.colorSeleccionado)}</div>
+          <div class="cot-linea__info"><div class="cot-linea__nombre">${esc(art.nombre)}</div><div class="cot-linea__detalle">${detalle}</div></div>
+          <div class="cot-linea__cantidad">${l.cantidad}<span> ×</span></div>
+          <div class="cot-linea__precio">${clp(unitario)}${tachado != null ? ` <s>${clp(tachado)}</s>` : ""}</div>
+          <div class="cot-linea__total">${clp(subtotal)}</div>
+        </div>`;
+      }).join("")}
+    </div>
+
+    <div class="cot-resumen">
+      <div class="cot-resumen__detalle">
+        ${fila("Validez", plazo)}
+        ${fila("Documento", esc(cot.tipoDocumento))}
+        ${fila("Subtotal", clp(subtotalBruto))}
+        ${descuentoProductos > 0 ? fila("Descuentos en productos", `-${clp(descuentoProductos)}`) : ""}
+        ${descuentoCarrito > 0 ? fila("Descuento en carrito", `-${clp(descuentoCarrito)}`) : ""}
+        ${costoDespacho > 0 ? fila("Despacho a domicilio", clp(costoDespacho)) : ""}
+      </div>
+      <div class="cot-resumen__total"><span>Total</span><strong>${clp(total)}</strong></div>
+      <button class="btn-cobrar" id="btn-cobrar">${venta ? "Ir a la venta" : "Llevar a venta"}</button>
+      <div class="cot-resumen__nota">${nota}</div>
+    </div>`;
+
+  screen.querySelector("#btn-volver").addEventListener("click", () => (window.location.href = "index.html?ver=cotizaciones"));
+  screen.querySelector("#btn-cobrar").addEventListener("click", () => llevarAVenta(cot));
+  screen.querySelector(".cot-cliente").addEventListener("click", () => {
+    const overlay = sheetDePagina();
+    abrirSheetFichaCliente((html, wire) => {
+      const sheet = overlay.firstElementChild;
+      sheet.innerHTML = html;
+      sheet.querySelector(".sheet__cerrar").addEventListener("click", () => overlay.classList.remove("abierto"));
+      wire(sheet);
+      overlay.classList.add("abierto");
+    }, cliente, {});
+  });
 }
 
 // ── Pantalla: cobro (medios de pago) ────────────────────────────────────
