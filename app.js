@@ -592,6 +592,8 @@ function initListaCarros() {
 
         root.querySelector("#fc-dir-agregar").addEventListener("click", () => {
           root.querySelector("#form-nueva-direccion-cliente").style.display = "block";
+          root.querySelector("#fc-dir-agregar").hidden = true;
+          root.querySelector("#fc-dir-calle").focus();
         });
         root.querySelector("#fc-dir-guardar").addEventListener("click", () => {
           const calle = root.querySelector("#fc-dir-calle").value.trim();
@@ -603,6 +605,7 @@ function initListaCarros() {
           cliente.direcciones.push({ id: `cd-${Date.now()}`, direccion: calle, comuna });
           guardarEstado();
           root.querySelector("#form-nueva-direccion-cliente").style.display = "none";
+          root.querySelector("#fc-dir-agregar").hidden = false;
           root.querySelector("#fc-dir-calle").value = "";
           root.querySelector("#fc-dir-comuna").value = "";
           pintarDirecciones();
@@ -1412,6 +1415,8 @@ function initCarritoDetalle() {
 
         root.querySelector("#btn-nueva-direccion").addEventListener("click", () => {
           root.querySelector("#form-nueva-direccion").style.display = "block";
+          root.querySelector("#btn-nueva-direccion").hidden = true;
+          root.querySelector("#nueva-dir-calle").focus();
         });
         root.querySelector("#btn-guardar-direccion").addEventListener("click", () => {
           const calle = root.querySelector("#nueva-dir-calle").value.trim();
@@ -1424,6 +1429,7 @@ function initCarritoDetalle() {
           DATA.direcciones.push(nueva);
           linea.direccionId = nueva.id;
           root.querySelector("#form-nueva-direccion").style.display = "none";
+          root.querySelector("#btn-nueva-direccion").hidden = false;
           pintarDirecciones();
           actualizarConfirmar();
         });

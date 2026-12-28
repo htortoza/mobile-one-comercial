@@ -1051,6 +1051,11 @@ a.dropdown-menu__item { display: block; text-decoration: none; color: inherit; }
 .vista-carrito .footer-total__resumen > div { flex: 1 0 100%; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .vista-carrito .footer-total__resumen .btn-outline { height: var(--altura-boton); font-size: 15px; }
 .vista-carrito .footer-total__resumen .btn-cobrar { flex: 1.6; width: auto; }
+/* El sheet es una columna flex: sin esto el boton se estira hasta llenarlo */
+.sheet > .btn-outline { flex: 0 0 auto; min-height: 48px; }
+.btn-outline[hidden] { display: none; }
+.sheet__nueva-direccion { animation: aparecer 0.2s ease; }
+@keyframes aparecer { from { opacity: 0; transform: translateY(-6px); } }
 .btn-outline:disabled { color: var(--texto-deshabilitado); border-color: var(--superficie-campo); cursor: not-allowed; }
 .dialog-box__acciones .btn-outline { height: var(--altura-boton); }
 .dialog-box__campo { display: block; margin-top: 14px; font-size: 13px; font-weight: 600; }
